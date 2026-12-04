@@ -4,7 +4,7 @@ Notable changes to Varda. Release notes on GitHub are generated from pull
 requests; this file records what users need to know, especially changes that
 can alter results.
 
-## Unreleased
+## 0.14.0 (2026-12-07)
 
 ### Added
 
@@ -14,8 +14,8 @@ can alter results.
   selectable, previewable and downloadable. A legend names each color. The
   new **Layers** tab shows, hides, zooms to, restacks (drag a layer up or
   down; the top one is drawn over the others) and removes layers, and
-  selects a layer's products that overlap the others. Searching a collection again
-  replaces its layer.
+  selects a layer's products that overlap the others. Searching a
+  collection again replaces its layer.
 
 ### Changed
 
