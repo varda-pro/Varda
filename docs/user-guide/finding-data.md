@@ -113,6 +113,37 @@ type, incidence, emission and phase angles, solar longitude, map resolution
 (px/°) and comment, rounded to four decimal places. **Show only selected**
 narrows the table to the selection.
 
+### Comparing collections: kept layers
+
+To see two collections' footprints together, such as CTX images over CRISM
+MTRDRs, search one (MTRDR) and click **Keep on Map** under the results. Its
+footprints stay on the map in a color of their own, and the results empty
+for the next search. Choose the other collection (CTX) and search: its
+results are drawn in cyan over the kept footprints. Keep as many searches
+as you like; each takes the next color (orange, violet, green, pink, tan).
+A legend on the map names each color, with the number of footprints in
+each kept layer; drag it aside if it covers what you want to see.
+
+The **Layers** tab, beside Results and Downloads, lists the kept layers:
+
+- Untick a layer to hide it (it is then left out of the legend and of
+  Select Overlapping Results).
+- **Show in Results** puts a layer back in the results, as its search left
+  them (More Results continues that search), to select, preview and
+  download from it. The results there now are kept in its place, in its
+  color.
+- **Remove** drops a layer.
+- **Select Overlapping Results** selects the results whose footprints touch
+  a footprint of a shown layer: with the MTRDRs kept and CTX in the results,
+  it selects the CTX images over an MTRDR. "Touch" means the two footprint
+  polygons, in longitude and latitude, intersect at all (sharing an edge or
+  a corner counts), not that they overlap by any particular area.
+
+Clicking a kept footprint (where no result is) names the kept products
+under the pointer in the status bar. Only the results can be selected,
+previewed and downloaded. Kept layers belong to a body: choosing another
+body drops them, as it drops the results. They aren't saved in sessions.
+
 **Preview** is a gallery of the selected products (the first 40): the one in
 front large, its details below, and a strip of the others to click. Turn it
 with the round arrows, Left and Right, the scroll wheel or a trackpad swipe;
@@ -366,6 +397,12 @@ date, the version or the search. To keep that record:
   finding data, not for locating it: use the georeferencing of the
   downloaded product, and its stated accuracy (see [Reporting results from
   Varda](reporting-results.md#precision-is-not-accuracy)).
+- **Overlap between collections is between footprints.** Select
+  Overlapping Results compares the catalogs' footprint polygons, so a
+  simplified footprint can make two products seem to overlap when the
+  images don't (or the other way round, at the edges). Check the overlap
+  on the downloaded, georeferenced products before relying on it, and
+  report which products you used, not just that they overlap.
 - **Previews are pictures, not data.** A browse image is the catalog's
   rendering (stretched, often with a color composite of its own) and is
   placed on the map by the footprint's box, so it is only as accurate as

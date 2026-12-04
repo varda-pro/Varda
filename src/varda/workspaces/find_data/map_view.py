@@ -1,6 +1,7 @@
 """The find-data map: footprints over a graticule, a basemap image (with
 sharper tiles over it as you zoom), products' browse images over their
-footprints (``previews``), the names of features and vector overlays, in
+footprints (``previews``), earlier searches' footprints kept in their own
+colors (``layers``, with a legend), the names of features and vector overlays, in
 equirectangular or polar stereographic (``projection``), with a box to
 search in. Click selects the footprints under the pointer, Shift adds to the
 selection, Cmd (Ctrl) removes from it, and Shift-drag adds every footprint a
@@ -21,6 +22,7 @@ from varda.common.keys import controlClick
 from varda.catalogs.catalog import Product
 from varda.catalogs.gazetteer import Gazetteer, selectLabels
 from varda.common.ui import MutedLabel
+from varda.workspaces.find_data.layers import KeptLayer
 from varda.workspaces.find_data.projection import (
     Bounds,
     MapProjection,
@@ -103,11 +105,17 @@ class MapViewBox(pg.ViewBox):
 class FootprintMap(QWidget):
     # product ids, and REPLACE, ADD or REMOVE
     sigSelect = pyqtSignal(list, str)
+    # a click on kept footprints only: "layer: product" for each under it
+    sigKeptClicked = pyqtSignal(list)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.projector = Projector()
         self._products: list[Product] = []
+        self._resultsName = ""
+        # the kept layers, with their footprints projected
+        self._kept: list[tuple[KeptLayer, list[shapely.Geometry]]] = []
+        self.keptItems: list[pg.PlotCurveItem] = []  # the visible ones, drawn
         self._shapes: list[shapely.Geometry] = []  # the footprints, projected
         self._selectedProducts: list[Product] = []
         self._focused: Product | None = None
@@ -142,6 +150,13 @@ class FootprintMap(QWidget):
         self.plot.addItem(self.footprints)
         self.plot.addItem(self.selected)
         self.plot.addItem(self.focused)
+        # which color is which, while layers are kept
+        self.legend = pg.LegendItem(
+            offset=(10, 10), brush=pg.mkBrush(0, 0, 0, 160), labelTextColor="w"
+        )
+        self.legend.setParentItem(self.viewBox)
+        self.legend.setZValue(30)
+        self.legend.hide()
         self.area = pg.RectROI(
             [0, 0], [1, 1], pen=AREA_PEN, movable=True, resizable=True
         )
@@ -194,7 +209,8 @@ class FootprintMap(QWidget):
         self.keepPreviews(set())
         self._namePositions = None
         self._showAxes()
-        self.setFootprints(self._products)
+        self.setFootprints(self._products, self._resultsName)
+        self.setKeptLayers([layer for layer, _ in self._kept])
         self.setSelected(self._selectedProducts)
         self.setFocused(self._focused)
         layers, self._overlayLayers = self._overlayLayers, []
@@ -303,10 +319,65 @@ class FootprintMap(QWidget):
 
     # --- layers ------------------------------------------------------------------------
 
-    def setFootprints(self, products: Sequence[Product]) -> None:
+    def setFootprints(self, products: Sequence[Product], name: str = "") -> None:
+        """The results' footprints; ``name`` (their collection) labels them in
+        the legend."""
         self._products = list(products)
+        self._resultsName = name
         self._shapes = [self.projector.geometry(p.footprint) for p in self._products]
         self.footprints.setData(*outlines(self._shapes))
+        self._showLegend()
+
+    def setKeptLayers(self, layers: Sequence[KeptLayer]) -> None:
+        """Draw the visible ``layers``, each in its color, under the results
+        (call again when one is shown, hidden, added or removed)."""
+        for item in self.keptItems:
+            self.plot.removeItem(item)
+        self.keptItems = []
+        self._kept = [
+            (layer, [self.projector.geometry(p.footprint) for p in layer.products])
+            for layer in layers
+        ]
+        for layer, shapes in self._kept:
+            if not layer.visible:
+                continue
+            item = pg.PlotCurveItem(
+                *outlines(shapes),
+                pen=pg.mkPen(layer.color, width=2),
+                connect="finite",
+            )
+            item.setZValue(-1)  # the results' outlines stay on top
+            self.plot.addItem(item)
+            self.keptItems.append(item)
+        self._showLegend()
+
+    def _showLegend(self) -> None:
+        self.legend.clear()
+        visible = [layer for layer, _ in self._kept if layer.visible]
+        if self._products:
+            self.legend.addItem(
+                self.footprints, f"{self._resultsName or 'Search'} (results)"
+            )
+        for layer, item in zip(visible, self.keptItems):
+            self.legend.addItem(item, f"{layer.title} ({len(layer.products)})")
+        self.legend.setVisible(bool(visible))
+
+    def legendNames(self) -> list[str]:
+        """The legend's entries, while it is shown."""
+        if not self.legend.isVisible():
+            return []
+        return [label.text for _, label in self.legend.items]
+
+    def keptAt(self, shape: shapely.Geometry) -> list[str]:
+        """ "Layer: product" for each visible kept footprint touching a shape
+        in map coordinates."""
+        return [
+            f"{layer.title}: {product.title}"
+            for layer, shapes in self._kept
+            if layer.visible
+            for product, s in zip(layer.products, shapes)
+            if not s.is_empty and s.intersects(shape)
+        ]
 
     def setSelected(self, products: Sequence[Product]) -> None:
         self._selectedProducts = list(products)
@@ -480,9 +551,12 @@ class FootprintMap(QWidget):
             mode = ADD
         else:
             mode = REPLACE
-        hits = self.productsIn(shapely.Point(point.x(), point.y()))
+        here = shapely.Point(point.x(), point.y())
+        hits = self.productsIn(here)
         if hits or mode == REPLACE:
             self.sigSelect.emit(hits, mode)
+        if not hits and (kept := self.keptAt(here)):
+            self.sigKeptClicked.emit(kept)
 
     def _onBox(self, rect: QRectF) -> None:
         box = shapely.box(rect.left(), rect.top(), rect.right(), rect.bottom())
