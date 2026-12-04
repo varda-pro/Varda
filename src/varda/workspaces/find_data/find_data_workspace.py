@@ -24,6 +24,7 @@ from PyQt6.QtCore import (
     QStringListModel,
     Qt,
 )
+from PyQt6.QtGui import QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -35,6 +36,8 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QPushButton,
     QSpinBox,
@@ -98,6 +101,7 @@ from varda.workspaces.find_data.collection_picker import BodyBar, CollectionFind
 from varda.workspaces.find_data.downloads_panel import DownloadsPanel
 from varda.workspaces.find_data.map_view import ADD, REMOVE, FootprintMap
 from varda.workspaces.find_data.imagery import ImageryStreamer
+from varda.workspaces.find_data.layers import KeptLayer, nextColor, overlapping
 from varda.workspaces.find_data.preview_gallery import GalleryItem, PreviewGallery
 from varda.workspaces.find_data.preview_images import (
     PictureCache,
@@ -122,6 +126,11 @@ MAX_MAP_PREVIEWS = 12  # selected products whose browse images go on the map
 MAX_GALLERY = 40  # selected products the Preview panel turns through
 THUMBNAIL_SIZE = QSize(48, 32)  # px, in the results
 PREVIEW_AUTO, PREVIEW_OFF = "Automatic", "Off"
+NO_LAYERS = (
+    "Keep on Map (under the results) keeps a search's footprints on the map "
+    "in their own color; then search another collection to see both, such as "
+    "CTX images over CRISM MTRDRs."
+)
 NOT_ON_MAP = (
     "Not drawn on the map: its browse image isn't a north-up map of the "
     "footprint (a strip in sensor geometry, or a figure)."
@@ -189,6 +198,9 @@ class FindDataWorkspace(QMainWindow):
         self._bodyPicked = False  # the user chose a body (or a session did)
         self._query: SearchQuery | None = None
         self._resultsCatalog: Catalog | None = None  # the catalog that found them
+        self._resultsTitle = ""  # the collection they're from
+        self._searchingTitle = ""  # the collection being searched
+        self.layers: list[KeptLayer] = []  # earlier results kept on the map
         self._nextPage: object | None = None
         self.overlayPaths: list[str] = []
         self._pendingLayer: str | None = None  # a session's basemap layer id
@@ -203,6 +215,7 @@ class FindDataWorkspace(QMainWindow):
 
         self.map = FootprintMap()
         self.map.sigSelect.connect(self._onMapSelect)
+        self.map.sigKeptClicked.connect(self._onKeptClicked)
         self.streamer = ImageryStreamer(self.map, self)
         self.results = ResultsModel(self)
         self.proxy = SelectedFilter(self)
@@ -231,6 +244,7 @@ class FindDataWorkspace(QMainWindow):
         self._buildMapBar()
         self._buildPreview()
         self._buildResultsPanel()
+        self._buildLayersPanel()
         self.downloads = DownloadsPanel()
         self.downloads.sigOpen.connect(self.openImages)
         self.status = QStatusBar()
@@ -516,14 +530,61 @@ class FindDataWorkspace(QMainWindow):
             "Only the products selected now; selecting on the map changes the list"
         )
         self.onlySelected.toggled.connect(self._onOnlySelected)
+        self.keepButton = QPushButton("Keep on Map")
+        self.keepButton.setToolTip(
+            "Keep these footprints on the map, in their own color, and search "
+            "another collection to compare (CTX over CRISM MTRDRs, say); the "
+            "Layers tab shows, hides and brings them back"
+        )
+        self.keepButton.clicked.connect(self.keepResults)
+        self.keepButton.setEnabled(False)
         bar = FlowLayout(margins=2)
-        for widget in (add, checkAll, checkNone, self.onlySelected):
+        for widget in (add, checkAll, checkNone, self.onlySelected, self.keepButton):
             bar.addWidget(widget)
         self.resultsPanel = QWidget()
         layout = QVBoxLayout(self.resultsPanel)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.table, 1)
         layout.addLayout(bar)
+
+    def _buildLayersPanel(self) -> None:
+        self.layersNote = MutedLabel(NO_LAYERS)
+        self.layersNote.setWordWrap(True)
+        self.layersList = QListWidget()
+        self.layersList.setToolTip("Untick a layer to hide it")
+        self.layersList.itemChanged.connect(self._onLayerItemChanged)
+        self.layersList.currentRowChanged.connect(lambda _: self._enableLayerButtons())
+        self.showInResultsButton = QPushButton("Show in Results")
+        self.showInResultsButton.setToolTip(
+            "Put the layer back in the results, to select, preview and download "
+            "from it; the results now there are kept in its place"
+        )
+        self.showInResultsButton.clicked.connect(
+            lambda: self._withCurrentLayer(self.showLayerInResults)
+        )
+        self.removeLayerButton = QPushButton("Remove")
+        self.removeLayerButton.clicked.connect(
+            lambda: self._withCurrentLayer(self.removeLayer)
+        )
+        self.overlapButton = QPushButton("Select Overlapping Results")
+        self.overlapButton.setToolTip(
+            "Select the results whose footprints touch a footprint of a shown layer"
+        )
+        self.overlapButton.clicked.connect(self.selectOverlapping)
+        bar = FlowLayout(margins=2)
+        for widget in (
+            self.showInResultsButton,
+            self.removeLayerButton,
+            self.overlapButton,
+        ):
+            bar.addWidget(widget)
+        self.layersPanel = QWidget()
+        layout = QVBoxLayout(self.layersPanel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.layersNote)
+        layout.addWidget(self.layersList, 1)
+        layout.addLayout(bar)
+        self._showLayers()
 
     def _buildDocks(self) -> None:
         # every panel fits its dock: forms scroll down, rows wrap, names elide
@@ -550,6 +611,8 @@ class FindDataWorkspace(QMainWindow):
         self.downloadsDock = VardaDockWidget("Downloads").withWidget(self.downloads)
         # a tab beside the results: it comes forward when something is added
         manager.addDockWidgetTabToArea(self.downloadsDock, resultsArea)
+        self.layersDock = VardaDockWidget("Layers").withWidget(self.layersPanel)
+        manager.addDockWidgetTabToArea(self.layersDock, resultsArea)
         self.resultsDock.raise_()
 
     # --- catalogs and collections ----------------------------------------------------------
@@ -677,14 +740,17 @@ class FindDataWorkspace(QMainWindow):
             self._refreshSources()
 
     def _showBody(self, body: str) -> None:
-        """Change body: the old body's results, footprints and previews go
-        (they'd be drawn on the wrong world), and the map turns to the new one."""
+        """Change body: the old body's results, kept layers, footprints and
+        previews go (they'd be drawn on the wrong world), and the map turns to
+        the new one."""
         changed = body != self._body
         self._body = body
         self.bodyBar.setCurrent(body)
         self.clearResults()
         if changed:
             self.finder.search.clear()  # another body's words would hide everything
+            self.layers.clear()  # so do kept footprints
+            self._showLayers()
         self.map.setProjection(self.projectionBox.currentData(), body)
         gazetteer = loadGazetteer(body) if body else None
         self.map.setNames(gazetteer)
@@ -771,6 +837,8 @@ class FindDataWorkspace(QMainWindow):
         self._query = None
         self._nextPage = None
         self._resultsCatalog = None
+        self._resultsTitle = ""
+        self.keepButton.setEnabled(False)
         self.onlySelected.setChecked(False)
         self.results.setProducts([])
         self.map.setFootprints([])
@@ -923,6 +991,8 @@ class FindDataWorkspace(QMainWindow):
             self.searchStatus.setText(f"{catalog.name} needs a login.")
             return
         self._query = query
+        source = self.source()
+        self._searchingTitle = source.collection.title if source else ""
         self._browse.clear()
         self._browseAsked.clear()
         self._mapUrl.clear()
@@ -964,12 +1034,15 @@ class FindDataWorkspace(QMainWindow):
 
     def _showPage(self, catalog: Catalog, page: SearchPage, append: bool) -> None:
         self._resultsCatalog = catalog
+        if not append:
+            self._resultsTitle = self._searchingTitle
         products = (self.results.products if append else []) + list(page.products)
         self.results.setProducts(products)
         self._loadThumbnails(page.products)
         self._nextPage = page.nextPage
-        self.map.setFootprints(products)
+        self.map.setFootprints(products, self._resultsTitle)
         self.map.setSelected([])
+        self.keepButton.setEnabled(bool(products))
         self.searchButton.setEnabled(self.source() is not None)
         self.moreButton.setEnabled(page.nextPage is not None)
         total = f" of {page.total}" if page.total is not None else ""
@@ -992,6 +1065,122 @@ class FindDataWorkspace(QMainWindow):
                     ),
                     lambda error: None,  # the row just has no picture
                 )
+
+    # --- kept layers ----------------------------------------------------------------------
+
+    def keepResults(self) -> None:
+        """Keep the results' footprints on the map as a layer, leaving the
+        results free for the next search."""
+        products = self.results.products
+        if not products:
+            return
+        layer = self._resultsAsLayer(nextColor(self.layers))
+        self.layers.append(layer)
+        self.clearResults()
+        self._showLayers()
+        self.searchStatus.setText(
+            f"{layer.title}: {len(layer.products)} footprints kept on the map. "
+            "Search another collection to compare."
+        )
+
+    def _resultsAsLayer(self, color: str) -> KeptLayer:
+        return KeptLayer(
+            self._resultsTitle or "Search",
+            list(self.results.products),
+            color,
+            self._resultsCatalog,
+            self._query,
+            self._nextPage,
+        )
+
+    def showLayerInResults(self, layer: KeptLayer) -> None:
+        """Put ``layer`` back in the results (as its search left them); the
+        results there now take its place and color."""
+        index = self.layers.index(layer)
+        self.layers.remove(layer)
+        if self.results.products:
+            self.layers.insert(index, self._resultsAsLayer(layer.color))
+        self.clearResults()
+        self._resultsCatalog = layer.catalog
+        self._resultsTitle = layer.title
+        self._query = layer.query
+        self._nextPage = layer.nextPage
+        self.results.setProducts(layer.products)
+        self._loadThumbnails(layer.products)
+        self.map.setFootprints(layer.products, layer.title)
+        self.keepButton.setEnabled(True)
+        self.moreButton.setEnabled(
+            layer.nextPage is not None and layer.catalog is not None
+        )
+        self.searchStatus.setText(
+            f"{layer.title}: {len(layer.products)} products, back from the layers."
+        )
+        self._showLayers()
+
+    def removeLayer(self, layer: KeptLayer) -> None:
+        self.layers.remove(layer)
+        self._showLayers()
+
+    def selectOverlapping(self) -> None:
+        """Select the results that touch a footprint of a shown layer."""
+        if not any(layer.visible for layer in self.layers):
+            self.status.showMessage("Keep a search on the map first.", 5000)
+            return
+        ids = overlapping(self.results.products, self.layers)
+        self.selectProducts(ids)
+        self.status.showMessage(
+            f"{len(ids)} of {len(self.results.products)} results overlap the "
+            "kept footprints.",
+            8000,
+        )
+
+    def _withCurrentLayer(self, action: Callable[[KeptLayer], None]) -> None:
+        row = self.layersList.currentRow()
+        if 0 <= row < len(self.layers):
+            action(self.layers[row])
+
+    def _showLayers(self) -> None:
+        """The kept layers in the Layers panel and on the map."""
+        row = self.layersList.currentRow()
+        self.layersList.blockSignals(True)
+        self.layersList.clear()
+        for layer in self.layers:
+            swatch = QPixmap(14, 14)
+            swatch.fill(QColor(layer.color))
+            item = QListWidgetItem(
+                QIcon(swatch), f"{layer.title} ({len(layer.products)})"
+            )
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if layer.visible else Qt.CheckState.Unchecked
+            )
+            source = f" from {layer.catalog.name}" if layer.catalog else ""
+            item.setToolTip(f"{layer.title}: {len(layer.products)} footprints{source}")
+            self.layersList.addItem(item)
+        self.layersList.setCurrentRow(min(max(row, 0), len(self.layers) - 1))
+        self.layersList.blockSignals(False)
+        self.layersNote.setVisible(not self.layers)
+        self.layersList.setVisible(bool(self.layers))
+        self.map.setKeptLayers(self.layers)
+        self._enableLayerButtons()
+
+    def _enableLayerButtons(self) -> None:
+        chosen = 0 <= self.layersList.currentRow() < len(self.layers)
+        self.showInResultsButton.setEnabled(chosen)
+        self.removeLayerButton.setEnabled(chosen)
+        self.overlapButton.setEnabled(bool(self.layers))
+
+    def _onLayerItemChanged(self, item: QListWidgetItem) -> None:
+        row = self.layersList.row(item)
+        if 0 <= row < len(self.layers):
+            self.layers[row].visible = item.checkState() == Qt.CheckState.Checked
+            self.map.setKeptLayers(self.layers)
+
+    def _onKeptClicked(self, names: list[str]) -> None:
+        shown = "; ".join(names[:5]) + (
+            f"; and {len(names) - 5} more" if len(names) > 5 else ""
+        )
+        self.status.showMessage(f"Kept footprints here: {shown}", 8000)
 
     # --- downloads ----------------------------------------------------------------------
 

@@ -6,6 +6,15 @@ can alter results.
 
 ## Unreleased
 
+### Added
+
+- **Find Data keeps searches on the map as layers.** **Keep on Map**
+  (under the results) keeps a search's footprints on the map in their own
+  color while you search another collection, such as CTX over CRISM MTRDRs.
+  A legend names each color. The new **Layers** tab shows, hides and
+  removes kept layers, brings one back to the results, and selects the
+  results that overlap them.
+
 ### Fixed
 
 - **The CRISM Ratio workspace has Draw ROI.** Its ROI Manager showed, but
