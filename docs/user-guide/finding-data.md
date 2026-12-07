@@ -2,16 +2,17 @@
 
 **Data → Find Data…** opens the **Find Data** workspace:
 search for observations of a place, see their footprints on a map, and
-download them. It has five panels: **Search** (left), **Map** (center),
-**Preview** (right), and **Results** and **Downloads** (tabs below the map).
+download them. It has six panels: **Search** (left), **Map** (center),
+**Preview** (right), and **Results**, **Downloads** and **Layers** (tabs
+below the map).
 
 ## Choosing what to search
 
 1. **The body.** The buttons at the top of **Search** are the bodies with
    data (Mars, the Moon, Mercury, Venus, Earth first, then the rest), each
    with how many collections it has. Choosing one turns the map to that
-   body and clears the previous body's results, footprints and previews:
-   they would be drawn on the wrong world.
+   body and clears the previous body's layers (searches), footprints and
+   previews: they would be drawn on the wrong world.
 2. **The collection.** Below is every collection of that body from every
    catalog, in one list grouped by mission and instrument. Each says which
    catalog offers it (a small tag at the right: **PDS ODE**, **STAC**,
@@ -79,8 +80,8 @@ system's keychain. The three catalogs above don't need one.
 - **Filters** (folded until opened): the chosen collection's catalog's own
   filters (listed with each catalog above) and **At most**, results per
   search (100 by default, up to 1,000). **More
-  Results** fetches the next page. The status line says how many the catalog
-  matched. STAC's cloud-cover filter is applied by Varda after the catalog
+  Results** fetches the next page of the latest search. The status line says
+  how many the catalog matched. STAC's cloud-cover filter is applied by Varda after the catalog
   returns a page, so a page can hold fewer products than asked for, and the
   catalog's total includes products the filter later drops.
 
@@ -106,43 +107,49 @@ file over the map (a traverse, a geologic map) or clears them; **Whole
 Body** zooms out.
 
 Click a footprint to select it, Shift-click to add, Ctrl-click (Cmd-click on
-a Mac) to remove, and Shift-drag to add every footprint in a box. The
-**Results** table lists each product with its catalog's metadata, sortable by
-column, with each product's thumbnail beside its ID: for ODE, observation
-type, incidence, emission and phase angles, solar longitude, map resolution
-(px/°) and comment, rounded to four decimal places. **Show only selected**
-narrows the table to the selection.
+a Mac) to remove, and Shift-drag to add every footprint in a box. Every shown
+layer's footprints can be selected. The **Results** table lists the shown
+layers' products with their layer (in its color) and their catalogs'
+metadata, sortable by column: for ODE, observation type, incidence, emission
+and phase angles, solar longitude, map resolution (px/°) and comment,
+rounded to four decimal places. **Show only selected** narrows the table to
+the selection. **Add to Downloads** takes the checked products (or the
+selected ones) from whichever layers they're in, each from the catalog that
+found it.
 
-### Comparing collections: kept layers
+### Layers: comparing collections
 
-To see two collections' footprints together, such as CTX images over CRISM
-MTRDRs, search one (MTRDR) and click **Keep on Map** under the results. Its
-footprints stay on the map in a color of their own, and the results empty
-for the next search. Choose the other collection (CTX) and search: its
-results are drawn in cyan over the kept footprints. Keep as many searches
-as you like; each takes the next color (orange, violet, green, pink, tan).
-A legend on the map names each color, with the number of footprints in
-each kept layer; drag it aside if it covers what you want to see.
+Each search adds a **layer**: its footprints stay on the map, in a color of
+their own, while you search other collections. To find CTX images over CRISM
+MTRDRs, search the MTRDRs, then choose CTX and search again: both layers are
+drawn, both are listed in the results, and the footprints of both can be
+selected, previewed and downloaded. Each new layer goes on top and takes the
+next color (cyan, orange, violet, green, pink, tan). Searching a collection that already
+has a layer replaces that layer's products (its color stays), so refining a
+search doesn't pile up copies; More Results adds to the latest search's
+layer. Once there are two layers a legend on the map names each color, with
+how many products each lists (of how many the catalog found, while there
+are more); drag it aside if it covers what you want to see.
 
-The **Layers** tab, beside Results and Downloads, lists the kept layers:
+The **Layers** tab, beside Results and Downloads, lists the layers in
+stacking order: the top layer is drawn over the others, and the results and
+the legend list them in the same order.
 
-- Untick a layer to hide it (it is then left out of the legend and of
-  Select Overlapping Results).
-- **Show in Results** puts a layer back in the results, as its search left
-  them (More Results continues that search), to select, preview and
-  download from it. The results there now are kept in its place, in its
-  color.
-- **Remove** drops a layer.
-- **Select Overlapping Results** selects the results whose footprints touch
-  a footprint of a shown layer: with the MTRDRs kept and CTX in the results,
-  it selects the CTX images over an MTRDR. "Touch" means the two footprint
-  polygons, in longitude and latitude, intersect at all (sharing an edge or
-  a corner counts), not that they overlap by any particular area.
+- Drag a layer up or down the list to restack it: drag CTX to the bottom
+  and its outlines are drawn under the MTRDRs'.
+- Untick a layer to hide it: it leaves the map, the results and the legend
+  (its selected products are deselected). Tick it to bring it back.
+- **Zoom To** (or double-click) shows the layer's footprints.
+- **Remove** takes a layer off the map and out of the results.
+- **Select Overlapping** selects the chosen layer's products whose
+  footprints touch a footprint of another shown layer: with CTX chosen and
+  the MTRDRs shown, it selects the CTX images over an MTRDR. "Touch" means
+  the two footprint polygons, in longitude and latitude, intersect at all
+  (sharing an edge or a corner counts), not that they overlap by any
+  particular area.
 
-Clicking a kept footprint (where no result is) names the kept products
-under the pointer in the status bar. Only the results can be selected,
-previewed and downloaded. Kept layers belong to a body: choosing another
-body drops them, as it drops the results. They aren't saved in sessions.
+Layers belong to a body: choosing another body drops them. They aren't
+saved in sessions.
 
 **Preview** is a gallery of the selected products (the first 40): the one in
 front large, its details below, and a strip of the others to click. Turn it
@@ -398,7 +405,7 @@ date, the version or the search. To keep that record:
   downloaded product, and its stated accuracy (see [Reporting results from
   Varda](reporting-results.md#precision-is-not-accuracy)).
 - **Overlap between collections is between footprints.** Select
-  Overlapping Results compares the catalogs' footprint polygons, so a
+  Overlapping compares the catalogs' footprint polygons, so a
   simplified footprint can make two products seem to overlap when the
   images don't (or the other way round, at the edges). Check the overlap
   on the downloaded, georeferenced products before relying on it, and

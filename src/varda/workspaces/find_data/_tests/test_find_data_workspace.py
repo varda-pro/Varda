@@ -121,12 +121,13 @@ def test_a_search_fills_the_table_and_the_map_and_pages(workspace, qtbot):
     assert workspace.results.rowCount() == 1
     assert "1 of 2 products" in workspace.searchStatus.text()
     assert workspace.moreButton.isEnabled()
-    x, _ = workspace.map.footprints.getData()
+    (item,) = workspace.map.layerItems
+    x, _ = item.getData()
     assert np.nanmin(x) == pytest.approx(77.0)
     workspace.moreButton.click()
     qtbot.waitUntil(lambda: workspace.results.rowCount() == 2, timeout=5000)
     assert not workspace.moreButton.isEnabled()
-    assert workspace.results.headers[3] == "Incidence (°)"
+    assert workspace.results.headers[4] == "Incidence (°)"
 
 
 def test_the_filters_and_dates_reach_the_catalog(workspace, qtbot):
@@ -279,7 +280,7 @@ def test_the_polar_map_draws_footprints_and_searches_around_the_pole(workspace, 
     north = workspace.projectionBox.findData(MapProjection.NORTH_POLAR)
     workspace.projectionBox.setCurrentIndex(north)
     assert workspace.map.projector.polar and workspace.map.projector.body == "Mars"
-    x, _ = workspace.map.footprints.getData()
+    x, _ = workspace.map.layerItems[0].getData()
     assert len(x) > 0 and abs(np.nanmax(np.abs(x))) > 1000  # meters, not degrees
     workspace.map.showWhole()
     west, south, east, north_ = workspace.searchArea()

@@ -9,6 +9,7 @@ from varda.catalogs import registry
 from varda.catalogs.catalog import Catalog, Collection, Product
 from varda.common.layout_audit import assertNothingClipped
 from varda.workspaces.find_data.find_data_workspace import FindDataWorkspace
+from varda.workspaces.find_data.layers import SearchLayer
 
 TITLE = "Lunar Orbiter Laser Altimeter (LOLA) Shot Observations (USGS Astrogeology)"
 
@@ -56,7 +57,8 @@ def test_a_selected_product_fits_the_preview(workspace, qtbot):
     workspace.show()
     qtbot.waitExposed(workspace)
     product = Product("p", "P", "lola", shapely.box(0, 0, 1, 1))
-    workspace.results.setProducts([product])
+    workspace.layers.append(SearchLayer("LOLA", "#38c8ff", products=[product]))
+    workspace._layersChanged()
     workspace.selectProducts(["p"])
     qtbot.wait(50)
     assertNothingClipped(workspace)
