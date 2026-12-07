@@ -313,16 +313,15 @@ class FootprintMap(QWidget):
     # --- layers ------------------------------------------------------------------------
 
     def setLayers(self, layers: Sequence[SearchLayer]) -> None:
-        """Draw the visible ``layers``, each in its color, with their
-        footprints selectable (call again when one is searched, shown,
-        hidden, added or removed)."""
+        """Draw the visible ``layers``, each in its color and the first on
+        top, with their footprints selectable (call again when one is
+        searched, shown, hidden, moved, added or removed)."""
         for item in self.layerItems:
             self.plot.removeItem(item)
         self._layers = list(layers)
         self.layerItems, self._products, self._shapes = [], [], []
-        for layer in self._layers:
-            if not layer.visible:
-                continue
+        visible = [layer for layer in self._layers if layer.visible]
+        for index, layer in enumerate(visible):
             shapes = [self.projector.geometry(p.footprint) for p in layer.products]
             self._products += layer.products
             self._shapes += shapes
@@ -331,6 +330,8 @@ class FootprintMap(QWidget):
                 pen=pg.mkPen(layer.color, width=1.5),
                 connect="finite",
             )
+            # between the previews (-8) and the selection (5), top layer highest
+            item.setZValue(-index / len(visible))
             self.plot.addItem(item)
             self.layerItems.append(item)
         self._showLegend()

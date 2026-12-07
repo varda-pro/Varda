@@ -12,8 +12,9 @@ can alter results.
   MTRDRs, then CTX, and both stay on the map in their own colors, listed
   together in the results (with a Layer column), with every footprint
   selectable, previewable and downloadable. A legend names each color. The
-  new **Layers** tab shows, hides, zooms to and removes layers, and selects
-  a layer's products that overlap the others. Searching a collection again
+  new **Layers** tab shows, hides, zooms to, restacks (drag a layer up or
+  down; the top one is drawn over the others) and removes layers, and
+  selects a layer's products that overlap the others. Searching a collection again
   replaces its layer.
 
 ### Changed

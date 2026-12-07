@@ -1,7 +1,7 @@
 """Search layers in the Find Data workspace: every search stays on the map,
 in its own color, with its footprints selectable, while other collections
-are searched (CTX over CRISM MTRDRs, say). The Layers tab shows, hides and
-removes them."""
+are searched (CTX over CRISM MTRDRs, say). The Layers tab shows, hides,
+restacks and removes them; its top layer is drawn on top."""
 
 import numpy as np
 import pytest
@@ -67,8 +67,12 @@ def results(workspace):
 
 
 def drawn(workspace):
-    """Each drawn layer's x coordinates (NaN between footprints)."""
+    """Each drawn layer's x coordinates (NaN between footprints), top first."""
     return [item.getData()[0] for item in workspace.map.layerItems]
+
+
+def titles(workspace):
+    return [layer.title for layer in workspace.layers]
 
 
 @pytest.fixture
@@ -84,13 +88,14 @@ def both(workspace, qtbot):
 def test_each_search_adds_a_layer_that_stays_on_the_map(workspace, qtbot):
     search(workspace, qtbot, "mtrdr")
     search(workspace, qtbot, "ctx")
-    assert [layer.title for layer in workspace.layers] == ["CRISM MTRDR", "CTX EDR"]
+    # the newest on top
+    assert titles(workspace) == ["CTX EDR", "CRISM MTRDR"]
     # both are listed, and drawn in their own colors
-    assert results(workspace) == ["m1", "c1"]
-    mtrdr, ctx = drawn(workspace)
+    assert results(workspace) == ["c1", "m1"]
+    ctx, mtrdr = drawn(workspace)
     assert np.nanmin(mtrdr) == pytest.approx(77.0)
     assert np.nanmin(ctx) == pytest.approx(77.2)
-    assert workspace.map.legendNames() == ["CRISM MTRDR (1)", "CTX EDR (1 of 2)"]
+    assert workspace.map.legendNames() == ["CTX EDR (1 of 2)", "CRISM MTRDR (1)"]
     assert workspace.layersList.count() == 2
 
 
@@ -101,41 +106,41 @@ def test_every_layers_footprints_can_be_selected(both):
 
 
 def test_more_results_continue_the_latest_search(both):
-    assert results(both) == ["m1", "c1", "c2"]
-    assert [p.id for p in both.layers[1].products] == ["c1", "c2"]
+    assert results(both) == ["c1", "c2", "m1"]
+    assert [p.id for p in both.layers[0].products] == ["c1", "c2"]
     assert not both.moreButton.isEnabled()
 
 
 def test_searching_a_collection_again_replaces_its_layer(both, qtbot):
-    color = both.layers[1].color
+    color = both.layers[0].color
     search(both, qtbot, "ctx")
-    assert [layer.title for layer in both.layers] == ["CRISM MTRDR", "CTX EDR"]
-    assert both.layers[1].color == color
-    assert results(both) == ["m1", "c1"]
+    assert titles(both) == ["CTX EDR", "CRISM MTRDR"]
+    assert both.layers[0].color == color
+    assert results(both) == ["c1", "m1"]
 
 
 def test_a_hidden_layer_leaves_the_map_and_the_results(both):
     both.selectProducts(["m1", "c1"])
-    item = both.layersList.item(0)
+    item = both.layersList.item(1)  # the MTRDRs
     item.setCheckState(Qt.CheckState.Unchecked)
     assert results(both) == ["c1", "c2"] and len(drawn(both)) == 1
     assert both.map.productsIn(ONLY_MTRDR) == []
     # the other layer's selection stays
     assert [p.id for p in both.selectedProducts()] == ["c1"]
     item.setCheckState(Qt.CheckState.Checked)
-    assert results(both) == ["m1", "c1", "c2"] and len(drawn(both)) == 2
+    assert results(both) == ["c1", "c2", "m1"] and len(drawn(both)) == 2
 
 
 def test_select_overlapping_picks_the_layers_products_over_the_others(both):
-    both.layersList.setCurrentRow(1)  # CTX
+    both.layersList.setCurrentRow(0)  # CTX
     both.overlapButton.click()
     assert [p.id for p in both.selectedProducts()] == ["c1"]
 
 
 def test_a_layer_can_be_removed(both):
-    both.layersList.setCurrentRow(0)
+    both.layersList.setCurrentRow(1)
     both.removeLayerButton.click()
-    assert [layer.title for layer in both.layers] == ["CTX EDR"]
+    assert titles(both) == ["CTX EDR"]
     assert results(both) == ["c1", "c2"] and len(drawn(both)) == 1
     assert both.layersList.count() == 1
 
@@ -147,14 +152,35 @@ def test_downloads_go_to_each_products_catalog(both, monkeypatch):
     )
     both.results.setChecked(["m1", "c2"])
     both.addToDownloads()
-    assert [[p.id for p in products] for products in added] == [["m1"], ["c2"]]
+    assert [[p.id for p in products] for products in added] == [["c2"], ["m1"]]
 
 
 def test_the_results_name_each_products_layer_without_thumbnails(both):
     model = both.results
     assert model.headers[:4] == ["", "Product", "Layer", "Start"]
-    assert model.data(model.index(0, 2)) == "CRISM MTRDR"
+    assert model.data(model.index(0, 2)) == "CTX EDR"
     assert model.data(model.index(0, 1), Qt.ItemDataRole.DecorationRole) is None
+
+
+def test_dragging_a_layer_down_draws_it_under_the_others(both):
+    model = both.layersList.model()
+    # what a drag of CTX below the MTRDRs does to the list
+    assert model.moveRow(model.index(0, 0).parent(), 0, model.index(0, 0).parent(), 2)
+    assert titles(both) == ["CRISM MTRDR", "CTX EDR"]
+    mtrdr, ctx = both.map.layerItems
+    assert mtrdr.zValue() > ctx.zValue()
+    assert np.nanmin(mtrdr.getData()[0]) == pytest.approx(77.0)
+    assert results(both) == ["m1", "c1", "c2"]
+    assert both.map.legendNames() == ["CRISM MTRDR (1)", "CTX EDR (2)"]
+    # ticking still shows and hides the layer now in that row
+    both.layersList.item(1).setCheckState(Qt.CheckState.Unchecked)
+    assert results(both) == ["m1"]
+
+
+def test_the_layers_list_can_be_dragged(workspace):
+    assert workspace.layersList.dragDropMode() == (
+        workspace.layersList.DragDropMode.InternalMove
+    )
 
 
 def test_layers_follow_the_projection(both):

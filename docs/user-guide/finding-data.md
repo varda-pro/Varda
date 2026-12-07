@@ -123,16 +123,20 @@ Each search adds a **layer**: its footprints stay on the map, in a color of
 their own, while you search other collections. To find CTX images over CRISM
 MTRDRs, search the MTRDRs, then choose CTX and search again: both layers are
 drawn, both are listed in the results, and the footprints of both can be
-selected, previewed and downloaded. Each new layer takes the next color
-(cyan, orange, violet, green, pink, tan). Searching a collection that already
+selected, previewed and downloaded. Each new layer goes on top and takes the
+next color (cyan, orange, violet, green, pink, tan). Searching a collection that already
 has a layer replaces that layer's products (its color stays), so refining a
 search doesn't pile up copies; More Results adds to the latest search's
 layer. Once there are two layers a legend on the map names each color, with
 how many products each lists (of how many the catalog found, while there
 are more); drag it aside if it covers what you want to see.
 
-The **Layers** tab, beside Results and Downloads, lists the layers:
+The **Layers** tab, beside Results and Downloads, lists the layers in
+stacking order: the top layer is drawn over the others, and the results and
+the legend list them in the same order.
 
+- Drag a layer up or down the list to restack it: drag CTX to the bottom
+  and its outlines are drawn under the MTRDRs'.
 - Untick a layer to hide it: it leaves the map, the results and the legend
   (its selected products are deselected). Tick it to bring it back.
 - **Zoom To** (or double-click) shows the layer's footprints.

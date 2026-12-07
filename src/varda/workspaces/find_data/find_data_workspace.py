@@ -196,7 +196,8 @@ class FindDataWorkspace(QMainWindow):
         self._pendingSource = ""  # a session's collection, once it's listed
         self._body = ""
         self._bodyPicked = False  # the user chose a body (or a session did)
-        self.layers: list[SearchLayer] = []  # one per collection searched
+        # one per collection searched, top (drawn over the others) first
+        self.layers: list[SearchLayer] = []
         self._latest: SearchLayer | None = None  # the one More Results continues
         self._layerOf: dict[str, SearchLayer] = {}  # by product id
         self.overlayPaths: list[str] = []
@@ -539,9 +540,15 @@ class FindDataWorkspace(QMainWindow):
         self.layersNote.setWordWrap(True)
         self.layersList = QListWidget()
         self.layersList.setToolTip(
-            "Each search's footprints, in their color; untick a layer to hide "
-            "it from the map and the results"
+            "Each search's footprints, in their color; the top layer is drawn "
+            "over the others. Drag a layer to restack it; untick it to hide it "
+            "from the map and the results"
         )
+        self.layersList.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.layersList.setDefaultDropAction(Qt.DropAction.MoveAction)
+        layerRows = self.layersList.model()
+        assert layerRows is not None
+        layerRows.rowsMoved.connect(lambda *_: self._onLayersDragged())
         self.layersList.itemChanged.connect(self._onLayerItemChanged)
         self.layersList.currentRowChanged.connect(lambda _: self._enableLayerButtons())
         self.layersList.itemDoubleClicked.connect(
@@ -1023,7 +1030,7 @@ class FindDataWorkspace(QMainWindow):
         layer = next((x for x in self.layers if x.holds(catalog, query)), None)
         if layer is None:
             layer = SearchLayer(title, nextColor(self.layers), catalog)
-            self.layers.append(layer)
+            self.layers.insert(0, layer)  # on top
         layer.query, layer.products = query, list(page.products)
         layer.nextPage, layer.total, layer.visible = page.nextPage, page.total, True
         self._latest = layer
@@ -1109,7 +1116,12 @@ class FindDataWorkspace(QMainWindow):
             swatch = QPixmap(14, 14)
             swatch.fill(QColor(layer.color))
             item = QListWidgetItem(QIcon(swatch), layer.label)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setData(Qt.ItemDataRole.UserRole, layer)
+            # draggable, but not a drop target (that would swallow the layer)
+            item.setFlags(
+                (item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                & ~Qt.ItemFlag.ItemIsDropEnabled
+            )
             item.setCheckState(
                 Qt.CheckState.Checked if layer.visible else Qt.CheckState.Unchecked
             )
@@ -1127,6 +1139,17 @@ class FindDataWorkspace(QMainWindow):
         self.zoomLayerButton.setEnabled(chosen)
         self.removeLayerButton.setEnabled(chosen)
         self.overlapButton.setEnabled(chosen and len(self.layers) > 1)
+
+    def _onLayersDragged(self) -> None:
+        """A layer was dragged to another row: stack them in the list's order."""
+        rows = (self.layersList.item(i) for i in range(self.layersList.count()))
+        self.layers = [
+            layer
+            for item in rows
+            if item is not None
+            and isinstance(layer := item.data(Qt.ItemDataRole.UserRole), SearchLayer)
+        ]
+        self._showLayerProducts()
 
     def _onLayerItemChanged(self, item: QListWidgetItem) -> None:
         row = self.layersList.row(item)
