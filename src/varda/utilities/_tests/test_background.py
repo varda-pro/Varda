@@ -5,7 +5,11 @@ import threading
 from PyQt6 import sip
 from PyQt6.QtWidgets import QWidget
 
-from varda.utilities.background import onMainThread, runInBackground
+from varda.utilities.background import (
+    BackgroundWorker,
+    onMainThread,
+    runInBackground,
+)
 
 
 def test_the_task_runs_on_a_worker_and_its_result_arrives_on_the_gui_thread(qtbot):
@@ -77,3 +81,12 @@ def test_a_result_for_a_deleted_owner_is_dropped(qtbot):
     qtbot.waitUntil(finished.is_set, timeout=5000)
     qtbot.wait(50)
     assert arrived == []
+
+
+def test_a_task_finishing_after_varda_quit_ends_quietly():
+    """Release check: quitting with tasks in flight printed "WorkerBaseSignals
+    has been deleted" tracebacks, one per task, as each finished after Python's
+    shutdown had deleted the objects it reports through."""
+    worker = BackgroundWorker(lambda: 42)
+    sip.delete(worker.signals)  # what shutdown does to it
+    worker.run()  # no RuntimeError
