@@ -8,12 +8,19 @@ can alter results.
 
 ### Added
 
-- **Find Data keeps searches on the map as layers.** **Keep on Map**
-  (under the results) keeps a search's footprints on the map in their own
-  color while you search another collection, such as CTX over CRISM MTRDRs.
-  A legend names each color. The new **Layers** tab shows, hides and
-  removes kept layers, brings one back to the results, and selects the
-  results that overlap them.
+- **Find Data keeps every search on the map as a layer.** Search CRISM
+  MTRDRs, then CTX, and both stay on the map in their own colors, listed
+  together in the results (with a Layer column), with every footprint
+  selectable, previewable and downloadable. A legend names each color. The
+  new **Layers** tab shows, hides, zooms to and removes layers, and selects
+  a layer's products that overlap the others. Searching a collection again
+  replaces its layer.
+
+### Changed
+
+- **Find Data's results table has no thumbnails.** They were too small to
+  show anything and stretched the rows; the Preview panel shows each
+  selected product's picture.
 
 ### Fixed
 
