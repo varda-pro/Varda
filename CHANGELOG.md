@@ -4,6 +4,14 @@ Notable changes to Varda. Release notes on GitHub are generated from pull
 requests; this file records what users need to know, especially changes that
 can alter results.
 
+## Unreleased
+
+### Fixed
+
+- **Quitting no longer prints a traceback for each task still running**
+  ("WorkerBaseSignals has been deleted"), such as map tiles or previews
+  still loading in Find Data. Those tasks now end quietly.
+
 ## 0.14.0 (2026-12-07)
 
 ### Added
