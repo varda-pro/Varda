@@ -173,3 +173,16 @@ def test_the_body_bar_shows_bodies_with_counts_and_signals_a_click(qtbot):
     assert signal.args == ["Moon"] and bar.current() == "Moon"
     bar.setBodies([("Mars", 4), ("Moon", 2)], "Mars")  # Io's catalog went away
     assert list(bar.buttons) == ["Mars", "Moon"] and bar.current() == "Mars"
+
+
+def test_one_collection_is_counted_in_the_singular(qtbot):
+    """Release QA 0.14.0: one footprint file read "1 collections on Mars"."""
+    finder = CollectionFinder()
+    qtbot.addWidget(finder)
+    finder.setSources(sourcesFor(SOURCES, "Io"), "Io", "")
+    assert finder.count.text() == "1 collection on Io"
+    bar = BodyBar()
+    qtbot.addWidget(bar)
+    bar.setBodies(bodies(SOURCES), "Mars")
+    assert bar.buttons["Io"].toolTip() == "1 collection of Io"
+    assert bar.buttons["Moon"].toolTip() == "2 collections of Moon"

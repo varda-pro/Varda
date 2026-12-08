@@ -778,7 +778,8 @@ class FindDataWorkspace(QMainWindow):
                     widget.hide()  # not drawn under the new filters until deleted
                     widget.deleteLater()
             if catalog.params:
-                layout.addWidget(groupWidget(catalog))
+                # the Search panel is narrow: labels go above their fields
+                layout.addWidget(groupWidget(catalog, wrapRows=True))
             else:
                 layout.addWidget(MutedLabel(f"{catalog.name} has no other filters."))
 

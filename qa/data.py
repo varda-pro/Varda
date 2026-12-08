@@ -14,8 +14,10 @@ from pathlib import Path
 # First: varda drops a foreign PROJ_DATA/GDAL_DATA (e.g. conda's) before
 # rasterio loads PROJ, as the app does at launch
 import varda  # noqa: F401
+import geopandas as gpd
 import numpy as np
 import rasterio
+import shapely
 from affine import Affine
 from rasterio import CRS
 
@@ -46,6 +48,9 @@ class QaData:
     caseTwin: (
         Path | None
     )  # "Scene.tif" beside "scene.tif" (case-sensitive file systems)
+    # Two footprint files on Mars that overlap (CRISM-like, then CTX-like):
+    # Find Data searches them offline, one layer each
+    footprints: tuple[Path, Path]
 
 
 def _spectra() -> np.ndarray:
@@ -159,6 +164,10 @@ def makeData(folder: Path) -> QaData:
     _writeConstant(upper, 0.8)
     if len(list(lower.parent.iterdir())) == 2:  # the file system kept both
         caseTwin = upper
+    footprints = (
+        _footprintFile(folder / "qa_mtrdr_footprints.gpkg", "FRT", 18.0, 3),
+        _footprintFile(folder / "qa_ctx_footprints.gpkg", "CTX", 18.3, 4),
+    )
     return QaData(
         folder=folder,
         cube=cube,
@@ -172,7 +181,27 @@ def makeData(folder: Path) -> QaData:
         zeroBand=zeroBand,
         empty=empty,
         caseTwin=caseTwin,
+        footprints=footprints,
     )
+
+
+# Geographic coordinates on Mars' IAU 2015 sphere (the radius names the body)
+MARS_LONGLAT = "+proj=longlat +R=3396190 +no_defs"
+
+
+def _footprintFile(path: Path, prefix: str, south: float, count: int) -> Path:
+    """``count`` half-degree footprints in a row near Jezero, named
+    ``prefix``0…, as a GeoPackage on Mars."""
+    frame = gpd.GeoDataFrame(
+        {"PRODUCT_ID": [f"{prefix}{i:04d}" for i in range(count)]},
+        geometry=[
+            shapely.box(77.0 + 0.4 * i, south, 77.5 + 0.4 * i, south + 0.5)
+            for i in range(count)
+        ],
+        crs=MARS_LONGLAT,
+    )
+    frame.to_file(path, driver="GPKG")
+    return path
 
 
 def _writeConstant(path: Path, value: float) -> None:

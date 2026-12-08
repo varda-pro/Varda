@@ -1,12 +1,15 @@
 """At laptop sizes, nothing in the Find Data workspace is cut off: panels
 wrap, elide (with the full text in a tooltip) or scroll instead."""
 
+import geopandas as gpd
 import pytest
 import shapely
 from PyQt6.QtCore import Qt
 
 from varda.catalogs import registry
 from varda.catalogs.catalog import Catalog, Collection, Product
+from varda.catalogs.footprints import FootprintFileCatalog
+from varda.catalogs.sources import sourceKey
 from varda.common.layout_audit import assertNothingClipped
 from varda.workspaces.find_data.find_data_workspace import FindDataWorkspace
 from varda.workspaces.find_data.layers import SearchLayer
@@ -141,3 +144,28 @@ def test_open_map_settings_show_every_setting_in_a_narrow_panel(workspace, qtbot
         workspace.previewBox,
     ):
         assert _whole(widget), widget
+
+
+def test_a_footprint_files_filters_fit_a_narrow_search_panel(
+    qtbot, monkeypatch, tmp_path
+):
+    """Release QA 0.14.0: at 1024×700, a footprint file's filters (Product ID
+    contains, Body: label and field side by side) made the Search panel wider
+    than its dock, cutting off its fields on the right."""
+    path = tmp_path / "ctx_footprints_of_jezero.gpkg"
+    gpd.GeoDataFrame(
+        {"PRODUCT_ID": ["A"]},
+        geometry=[shapely.box(77, 18, 77.5, 18.5)],
+        crs="+proj=longlat +R=3396190",
+    ).to_file(path, driver="GPKG")
+    monkeypatch.setattr(FootprintFileCatalog, "paths", [str(path)])
+    monkeypatch.setattr(registry, "catalogRegistry", [FootprintFileCatalog])
+    workspace = FindDataWorkspace([])
+    qtbot.addWidget(workspace)
+    qtbot.waitUntil(lambda: len(workspace.finder.sources) == 1, timeout=5000)
+    assert workspace.finder.choose(sourceKey(FootprintFileCatalog.catalogId, str(path)))
+    workspace.resize(*SMALL)
+    workspace.show()
+    qtbot.waitExposed(workspace)
+    qtbot.wait(100)
+    assertNothingClipped(workspace)  # its scroll area cuts it, not the panel

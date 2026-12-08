@@ -19,6 +19,7 @@ from qa import journeys
 from qa.data import QaData, manySmall
 from qa.harness import Network, QaRun, keyClick, plain
 from varda.analysis.dialog import RunAnalysisDialog
+from varda.catalogs.footprints import FootprintFileCatalog
 from varda.common.entities import VardaRaster
 from varda.common.layout_audit import clippedWidgets
 from varda.image_loading.data_sources.array_data_source import ArrayDataSource
@@ -356,3 +357,80 @@ def test_find_data_offline_at_laptop_sizes(qaRun: QaRun, qaData: QaData) -> None
                     widget=workspace.mapPanel,
                     reproduce=f"Data > Find Data… at {width}×{height}",
                 )
+    try:
+        searchTwoLayers(run, workspace, qaData.footprints)
+    finally:
+        FootprintFileCatalog.paths.clear()
+
+
+LAYERS_STEPS = (
+    "Data > Find Data…; Sources → Add Footprint File… (a file of CRISM-like "
+    "footprints), Search; again with a file of CTX-like footprints"
+)
+
+
+def searchTwoLayers(
+    run: QaRun, workspace: FindDataWorkspace, files: tuple[Path, Path]
+) -> None:
+    """Offline, two footprint files searched one after the other: both stay
+    on the map as layers, listed together, and the Layers tab hides one
+    without cutting anything off at laptop sizes."""
+    for path in files:
+        with run.step(f"Find Data: search {path.name}", LAYERS_STEPS):
+            run.chooseFiles(path)
+            run.menuAnswers.append("Add Footprint File…")
+            if not run.click(workspace.sourcesButton, "Sources"):
+                return
+            # listed and chosen: Search can search it
+            if not run.waitFor(
+                lambda: not workspace._loading
+                and workspace.searchButton.isEnabled()
+                and str(path) in workspace.finder.chosenKey,
+                f"{path.name} to be listed",
+                30,
+            ):
+                return
+            if not run.click(workspace.searchButton, "Search"):
+                return
+            if not run.waitFor(
+                workspace.searchButton.isEnabled, f"the search of {path.name}", 30
+            ):
+                return
+    with run.step("Find Data: two layers", LAYERS_STEPS):
+        layers = [layer.title for layer in workspace.layers]
+        shown = {p.id[:3] for p in workspace.results.products}
+        run.log("layers", titles=layers, results=sorted(shown))
+        if len(layers) != 2 or shown != {"FRT", "CTX"}:
+            run.finding(
+                "wrong result",
+                "Searching a second footprint file didn't keep the first on the "
+                f"map as a layer (layers {layers}, results from {sorted(shown)})",
+                widget=workspace,
+                reproduce=LAYERS_STEPS,
+            )
+            return
+        workspace.layersDock.toggleView(True)
+        workspace.layersDock.raise_()
+        for width, height in SIZES:
+            run.resizeWindow(width, height)
+            run.settle(0.3)
+            run.qaShot(run.mainWindow, f"find-data-layers-{width}x{height}")
+            audit(run, run.mainWindow, f"Find Data's Layers at {width}×{height}")
+        bottom = workspace.layersList.item(1)
+        if bottom is None:
+            run.finding(
+                "blocked", "The Layers tab lists only one layer", widget=workspace
+            )
+            return
+        bottom.setCheckState(Qt.CheckState.Unchecked)  # its tick box
+        run.settle(0.2)
+        left = {p.id[:3] for p in workspace.results.products}
+        run.qaShot(run.mainWindow, "find-data-layer-hidden")
+        if left != {"CTX"} or len(workspace.map.layerItems) != 1:
+            run.finding(
+                "wrong result",
+                "Unticking a layer in Find Data's Layers tab didn't take its "
+                f"footprints off the map and the results (results from {sorted(left)})",
+                widget=workspace,
+                reproduce=LAYERS_STEPS + "; untick the bottom layer in Layers",
+            )
