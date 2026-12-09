@@ -56,9 +56,11 @@ collections join the same list. The catalogs:
   with no body. Set **Body** when the file doesn't say, as GeoJSON always
   declares Earth's. Filter: **Product ID
   contains**. A product's ID comes from the first of these columns the file
-  has: `ProductId`, `pdsid`, `product_id`, `id`, `obs`, `name`, `Name`; its
-  time from `UTCstart`, `UTC_start_time`, `start_datetime`, `datetime`,
-  `date`, `StartTime`. Its files are the row's web links, or ODE's file list
+  has, in any case (`PRODUCT_ID` too): `ProductId`, `pdsid`, `product_id`,
+  `id`, `obs`, `name`; with none of them, the file's name and the row's number
+  (`ctx_footprints 0`), so two files' products never share an ID. Its time
+  comes from `UTCstart`, `UTC_start_time`, `start_datetime`, `datetime`,
+  `date`, `StartTime` (in any case). Its files are the row's web links, or ODE's file list
   when the row has ODE's `InstHostId`, `InstId`, `ProdType` and `Target`.
 
 A catalog that needs a login asks for it once and keeps it in your

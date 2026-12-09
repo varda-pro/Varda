@@ -315,6 +315,30 @@ def test_footprints_on_an_unknown_body_say_so(tmp_path, monkeypatch):
         catalog.collections()
 
 
+def test_a_footprint_files_id_column_is_found_in_any_case(tmp_path, monkeypatch):
+    # shapefiles' column names are often upper case
+    catalog = _footprints(tmp_path, monkeypatch, "+proj=longlat +R=3396190", "m")
+    page = catalog.search(SearchQuery(str(tmp_path / "m.gpkg")), _progress)
+    (product,) = page.products
+    assert product.id == "A"
+
+
+def test_footprints_without_ids_differ_from_file_to_file(tmp_path, monkeypatch):
+    """Two files of unnamed footprints searched as two layers: their products
+    are told apart (selecting one doesn't select the other's)."""
+    paths = []
+    for name in ("first", "second"):
+        path = tmp_path / f"{name}.gpkg"
+        gpd.GeoDataFrame(
+            geometry=[shapely.box(0, 0, 1, 1)], crs="+proj=longlat +R=3396190"
+        ).to_file(path, driver="GPKG")
+        paths.append(str(path))
+    monkeypatch.setattr(FootprintFileCatalog, "paths", paths)
+    catalog = FootprintFileCatalog()
+    ids = [catalog.search(SearchQuery(p), _progress).products[0].id for p in paths]
+    assert ids == ["first 0", "second 0"]
+
+
 def test_footprint_files_search_by_area_id_and_date(footprintFile):
     path = str(FIXTURES / "ode_mtrdr_footprints.gpkg")
     page = footprintFile.search(SearchQuery(path, JEZERO), _progress)

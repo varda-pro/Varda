@@ -11,6 +11,17 @@ can alter results.
 - **Quitting no longer prints a traceback for each task still running**
   ("WorkerBaseSignals has been deleted"), such as map tiles or previews
   still loading in Find Data. Those tasks now end quietly.
+- **Footprint files read upper-case ID columns** (`PRODUCT_ID`, as
+  shapefiles often name them) instead of numbering the rows. A file with no
+  ID column numbers its rows after its own name (`ctx_footprints 0`), so two
+  such files searched as two layers no longer share IDs: selecting or
+  checking one product no longer also selects or checks its namesake in the
+  other layer.
+- **Find Data's filters put labels above their fields** when both don't
+  fit. At 1024×700, with a footprint file chosen, the Search panel cut off
+  its fields on the right.
+- **Find Data counts one collection in the singular** ("1 collection on
+  Mars", not "1 collections").
 
 ## 0.14.0 (2026-12-07)
 

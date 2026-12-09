@@ -3,9 +3,14 @@
 import gc
 
 from PyQt6 import sip
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QLabel, QLineEdit, QWidget
 
-from varda.common.parameter import FloatParameter, IntParameter, ParameterGroup
+from varda.common.parameter import (
+    FloatParameter,
+    IntParameter,
+    ParameterGroup,
+    StringParameter,
+)
 from varda.common.parameter_widgets import (
     FloatParameterWidget,
     connectWhileAlive,
@@ -30,6 +35,25 @@ def test_a_group_widget_edits_the_groups_parameters(qapp):
     widget = groupWidget(settings)
     widget.findChild(FloatParameterWidget).spinBox.setValue(2.5)
     assert settings.scale.get() == 2.5
+
+
+class _LongLabel(ParameterGroup):
+    text = StringParameter("A label long enough to need its own line", "")
+
+
+def _sideBySide(widget: QWidget) -> int:
+    label, field = widget.findChild(QLabel), widget.findChild(QLineEdit)
+    return label.minimumSizeHint().width() + field.minimumSizeHint().width()
+
+
+def test_a_wrapping_form_puts_labels_above_their_fields(qapp):
+    """For a narrow panel a form gets as narrow as its widest label or
+    field, not both side by side (which a panel that never scrolls sideways
+    cuts); a dialog's form keeps them side by side."""
+    wrapping = groupWidget(_LongLabel(), wrapRows=True)
+    assert wrapping.minimumSizeHint().width() < _sideBySide(wrapping)
+    plain = groupWidget(_LongLabel())
+    assert plain.minimumSizeHint().width() >= _sideBySide(plain)
 
 
 def test_a_widget_follows_its_parameter(qapp):

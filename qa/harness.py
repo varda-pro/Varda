@@ -590,8 +590,12 @@ class QaRun:
         wanted = self.menuAnswers.pop(0) if self.menuAnswers else None
         items = [a for a in menu.actions() if plain(a.text())]
         self.log("popup menu", items=[plain(a.text()) for a in items], chose=wanted)
-        chosen = next((a for a in items if wanted and plain(a.text()) == wanted), None)
+        chosen = next(
+            (a for a in items if wanted and plain(a.text()) == plain(wanted)), None
+        )
         menu.close()
+        # the same menu pops up again next time (a button's menu)
+        self._seenBoxes.discard(id(menu))
         if chosen is not None:
             chosen.trigger()
 

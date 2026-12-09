@@ -62,6 +62,10 @@ def searchText(collection: Collection, source: str = "") -> str:
     ).lower()
 
 
+def _collections(count: int) -> str:
+    return "collection" if count == 1 else "collections"
+
+
 def _leafCount(item: QStandardItem) -> int:
     children = [item.child(r) for r in range(item.rowCount())]
     return sum(_leafCount(c) if c.data(KEY_ROLE) is None else 1 for c in children if c)
@@ -256,7 +260,7 @@ class CollectionFinder(QWidget):
         total = len(self.sources)
         where = f" on {self.body}" if getattr(self, "body", "") else ""
         self.count.setText(
-            f"{total} collections{where}"
+            f"{total} {_collections(total)}{where}"
             if len(leaves) == total
             else f"{len(leaves)} of {total} collections{where}"
         )
@@ -343,7 +347,7 @@ class BodyBar(QWidget):
                 self.group.addButton(button)
                 self.buttons[name] = button
             button.setText(f"{name}  {count}")
-            button.setToolTip(f"{count} collections of {name}")
+            button.setToolTip(f"{count} {_collections(count)} of {name}")
         # keep the given order
         for name in names:
             self.flow.removeWidget(self.buttons[name])

@@ -54,6 +54,22 @@ LABELS = (".lbl", ".xml")
 PAGES = (".aspx", ".html", ".htm", ".php")
 
 
+def _column(frame: pd.DataFrame, names: tuple[str, ...]) -> str | None:
+    """The first of ``names`` among the frame's columns, in any case
+    (shapefiles' column names are often upper case)."""
+    columns = {str(c).lower(): c for c in frame.columns}
+    return next((columns[n.lower()] for n in names if n.lower() in columns), None)
+
+
+def _ids(frame: pd.DataFrame, path: str) -> pd.Series:
+    """Each row's product id: its id column, else the file's name and the
+    row's number (so two files' products differ, as layers side by side)."""
+    column = _column(frame, ID_COLUMNS)
+    if column is not None:
+        return frame[column].astype(str)
+    return pd.Series([f"{Path(path).stem} {i}" for i in frame.index], index=frame.index)
+
+
 def _utc(moment: datetime) -> pd.Timestamp:
     """A date as a UTC timestamp (a date without a zone is taken as UTC)."""
     stamp = pd.Timestamp(moment)
@@ -130,11 +146,10 @@ class FootprintFileCatalog(Catalog):
         frame = self._frame(query.collection)
         if query.bbox is not None:
             frame = frame[frame.intersects(shapely.box(*query.bbox))]
-        idColumn = next((c for c in ID_COLUMNS if c in frame.columns), None)
+        ids = _ids(frame, query.collection)
         if text := self.idContains.get().strip().lower():
-            ids = frame[idColumn] if idColumn else frame.index.astype(str)
-            frame = frame[ids.astype(str).str.lower().str.contains(text, regex=False)]
-        timeColumn = next((c for c in TIME_COLUMNS if c in frame.columns), None)
+            frame = frame[ids[frame.index].str.lower().str.contains(text, regex=False)]
+        timeColumn = _column(frame, TIME_COLUMNS)
         if timeColumn and (query.start or query.end):
             times = pd.to_datetime(frame[timeColumn], errors="coerce", utc=True)
             keep = times.notna()
@@ -147,7 +162,7 @@ class FootprintFileCatalog(Catalog):
         page = frame.iloc[offset : offset + query.limit]
         products = []
         for index, row in page.iterrows():
-            productId = str(row[idColumn]) if idColumn else str(index)
+            productId = ids[index]
             self._rows[f"{query.collection}#{productId}"] = row
             start = (
                 pd.to_datetime(row[timeColumn], errors="coerce", utc=True)

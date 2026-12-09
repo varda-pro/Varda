@@ -94,20 +94,29 @@ def formWidget(
     return _form({str(i): param for i, param in enumerate(params)}, parent)
 
 
-def groupWidget(group: ParameterGroup, parent: QWidget | None = None) -> QWidget:
+def groupWidget(
+    group: ParameterGroup, parent: QWidget | None = None, wrapRows: bool = False
+) -> QWidget:
     """A labeled form editing every parameter in ``group``. A parameter
     ``enabledWhen`` another of its group's is disabled, label and all,
-    until that one is set."""
-    return _form(group.params, parent)
+    until that one is set. With ``wrapRows``, a label goes above its field
+    when both don't fit, so the form can get as narrow as its widest label
+    or field (for a narrow panel; a dialog sized to its minimum would
+    rather keep them side by side)."""
+    return _form(group.params, parent, wrapRows)
 
 
 def _form(
-    named: Mapping[str, Parameter | ParameterGroup], parent: QWidget | None
+    named: Mapping[str, Parameter | ParameterGroup],
+    parent: QWidget | None,
+    wrapRows: bool = False,
 ) -> QWidget:
     formLayout = QFormLayout()
     formLayout.setContentsMargins(0, 0, 0, 0)
     formLayout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
     formLayout.setFieldGrowthPolicy(formLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    if wrapRows:
+        formLayout.setRowWrapPolicy(formLayout.RowWrapPolicy.WrapLongRows)
     widget = QWidget(parent)
 
     def addRows(items: Mapping[str, Parameter | ParameterGroup]) -> None:
