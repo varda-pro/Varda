@@ -270,8 +270,14 @@ class PyqtgraphROIOverlay(pg.GraphicsObject):
     def setHighlighted(self, highlighted: bool) -> None:
         if self._highlighted != highlighted:
             self._highlighted = highlighted
+            # a selected ROI is drawn over the ones it overlaps
+            self.setZValue(1 if highlighted else 0)
             self._updateStyle()
             self.update()
+
+    @property
+    def isHighlighted(self) -> bool:
+        return self._highlighted
 
     def remove(self) -> None:
         self._hostViewBox.removeItem(self)
@@ -309,7 +315,10 @@ class PyqtgraphROIOverlay(pg.GraphicsObject):
                 self._HIGHLIGHT.blue(),
                 color.alpha(),
             )
-        self._pen = pg.mkPen(color=(color.red(), color.green(), color.blue()), width=2)
+        self._pen = pg.mkPen(
+            color=(color.red(), color.green(), color.blue()),
+            width=3 if self._highlighted else 2,
+        )
         self._brush = pg.mkBrush(color)
 
 

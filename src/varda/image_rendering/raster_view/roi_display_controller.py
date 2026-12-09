@@ -30,7 +30,6 @@ class ROIDisplayController(QObject):
     overlays are backend-neutral `ROIOverlayHandle`s obtained from each viewport.
     """
 
-    roiHighlighted = pyqtSignal(int)  # fid
     roiSelected = pyqtSignal(int)  # fid
     displayUpdated = pyqtSignal()
 
@@ -47,7 +46,7 @@ class ROIDisplayController(QObject):
         # {viewport_id: callback} for signal disconnection
         self._viewportCallbacks: dict[str, Callable] = {}
 
-        self._highlightedFid: int | None = None
+        self._highlighted: frozenset[int] = frozenset()
 
         # Connect collection signals
         self._collection.sigROIAdded.connect(self._onROIAdded)
@@ -85,14 +84,20 @@ class ROIDisplayController(QObject):
     # --- Highlight ---
 
     def highlightROI(self, fid: int | None) -> None:
-        if self._highlightedFid == fid:
+        self.highlightROIs([] if fid is None else [fid])
+
+    def highlightROIs(self, fids: list[int]) -> None:
+        """Highlight ``fids`` (the selected ROIs) and no others."""
+        highlighted = frozenset(fids)
+        if highlighted == self._highlighted:
             return
-        self._highlightedFid = fid
+        changed = highlighted ^ self._highlighted
+        self._highlighted = highlighted
         for viewport_items in self._items.values():
-            for item_fid, handle in viewport_items.items():
-                handle.setHighlighted(item_fid == fid)
-        if fid is not None:
-            self.roiHighlighted.emit(fid)
+            for fid in changed:
+                handle = viewport_items.get(fid)
+                if handle is not None:
+                    handle.setHighlighted(fid in highlighted)
 
     # --- Signal handlers ---
 
@@ -112,8 +117,7 @@ class ROIDisplayController(QObject):
             handle = self._items[vid].pop(fid, None)
             if handle is not None:
                 handle.remove()
-        if self._highlightedFid == fid:
-            self._highlightedFid = None
+        self._highlighted -= {fid}
         self.displayUpdated.emit()
 
     def _onROIUpdated(self, fid: int) -> None:
@@ -143,7 +147,7 @@ class ROIDisplayController(QObject):
         pixelCoords = self._collection.getPixelCoordinates(fid)
         localCoords = viewport.pixelToLocalCoords(pixelCoords)
         handle = viewport.addROIOverlay(_toQPoints(localCoords), roi.color.toQColor())
-        if fid == self._highlightedFid:
+        if fid in self._highlighted:
             handle.setHighlighted(True)
         handle.setVisible(self._collection.isVisible(fid))
         self._items[viewportId][fid] = handle
@@ -169,4 +173,4 @@ class ROIDisplayController(QObject):
         self._viewports.clear()
         self._items.clear()
         self._viewportCallbacks.clear()
-        self._highlightedFid = None
+        self._highlighted = frozenset()

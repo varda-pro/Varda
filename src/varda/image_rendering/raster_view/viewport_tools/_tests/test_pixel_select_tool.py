@@ -106,3 +106,16 @@ def test_a_click_an_item_on_the_image_takes_selects_nothing(qtbot, viewport, sel
     qtbot.mouseClick(widget, LEFT, NONE, center)
     qtbot.wait(20)
     assert selected == []
+
+
+def test_a_click_reports_where_and_the_keys_held(qtbot, viewport):
+    """For selecting the ROI under the pointer (Shift adds to the selection)."""
+    tool = PixelSelectTool(viewport)
+    clicks = []
+    tool.sigClicked.connect(lambda pos, keys: clicks.append((pos, keys)))
+    widget, center = _surface(viewport)
+    qtbot.mouseClick(widget, LEFT, Qt.KeyboardModifier.ShiftModifier, center)
+    qtbot.wait(20)
+    tool.deactivate()
+    assert len(clicks) == 1
+    assert clicks[0][1] & Qt.KeyboardModifier.ShiftModifier

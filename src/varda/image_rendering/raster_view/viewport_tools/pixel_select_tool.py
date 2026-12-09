@@ -33,6 +33,9 @@ class PixelSelectTool(ViewportTool):
 
     sigPixelSelected = pyqtSignal(QPointF)
     sigPixelDragged = pyqtSignal(QPointF)  # each pixel passed while Ctrl-dragging
+    # a plain click (no drag): image position and the keys held, e.g. for
+    # selecting the ROI under the pointer
+    sigClicked = pyqtSignal(QPointF, object)
 
     # Tool metadata
     toolName = "Pixel Select"
@@ -81,6 +84,7 @@ class PixelSelectTool(ViewportTool):
             if event.button != Qt.MouseButton.LeftButton:
                 return False
             self._updateCrosshair(event)
+            self.sigClicked.emit(event.imagePos, event.modifiers)
             return True
         if event.action == PointerAction.PRESS:
             if (

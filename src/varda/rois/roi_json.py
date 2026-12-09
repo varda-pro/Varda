@@ -54,3 +54,5 @@ def roisFromJson(data: dict, collection: ROICollection) -> None:
         )
         if not visible:
             collection.setVisible(fid, False)
+    # what was read is the starting point, not something to undo
+    collection.clearHistory()

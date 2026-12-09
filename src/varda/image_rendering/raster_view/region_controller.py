@@ -1,9 +1,12 @@
 import logging
 
 import numpy as np
-from PyQt6.QtCore import QObject, QPointF, pyqtSignal
+from PyQt6.QtCore import QObject, QPointF, QRectF, pyqtSignal
 
-from varda.image_rendering.raster_view.image_viewport import ImageViewport
+from varda.image_rendering.raster_view.image_viewport import (
+    MIN_ZOOM_EXTENT,
+    ImageViewport,
+)
 from varda.rois.varda_roi import VardaROIItem
 
 logger = logging.getLogger(__name__)
@@ -114,6 +117,47 @@ class RegionController(QObject):
         self.displayROI.setSize([newWidth, newHeight], update=False)
         self.displayROI.setPos(newPos)
         self.onRegionChanged()
+
+    # --- Zoom to / Pan to ---
+
+    def zoomTo(self, imageRect: QRectF) -> None:
+        """Show ``imageRect`` (full-image pixels) close up on the target
+        (Zoom to ROI): the box is fit around it, with a margin, keeping the
+        box's shape (so the view's zoom is the same both ways)."""
+        local = self._localRect(imageRect)
+        size = self.displayROI.size()
+        aspect = size.x() / size.y() if size.y() > 0 else 1.0
+        width = max(local.width() * 1.2, local.height() * 1.2 * aspect, MIN_ZOOM_EXTENT)
+        height = width / aspect
+        # no bigger than the image, still the same shape
+        bounds = self.displayROI.maxBounds
+        shrink = min(1.0, bounds.width() / width, bounds.height() / height)
+        self._placeBox(local.center(), QPointF(width * shrink, height * shrink))
+
+    def panTo(self, imageRect: QRectF) -> None:
+        """Center the target on ``imageRect`` at the same zoom (Pan to ROI)."""
+        self._placeBox(self._localRect(imageRect).center(), self.displayROI.size())
+
+    def _placeBox(self, center: QPointF, size: QPointF) -> None:
+        pos = QPointF(center.x() - size.x() / 2, center.y() - size.y() / 2)
+        self._clampPosToBounds(pos, size)
+        self.displayROI.setSize([size.x(), size.y()], update=False)
+        self.displayROI.setPos(pos)
+        self.onRegionChanged()
+
+    def _localRect(self, imageRect: QRectF) -> QRectF:
+        """``imageRect`` in the source viewport's coordinates."""
+        points = np.asarray(
+            self.sourceViewport.imageToLocal(
+                [
+                    (imageRect.left(), imageRect.top()),
+                    (imageRect.right(), imageRect.bottom()),
+                ]
+            ),
+            dtype=float,
+        )
+        (left, top), (right, bottom) = points.min(axis=0), points.max(axis=0)
+        return QRectF(left, top, right - left, bottom - top)
 
     def _clampPosToBounds(self, pos: QPointF, size: QPointF):
         """Clamp an ROI position (in place) so the ROI stays within maxBounds."""

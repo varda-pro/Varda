@@ -77,6 +77,7 @@ class ROITableModel(QAbstractTableModel):
         self._denominatorFid: int | None = None
         self._templateFid: int | None = None
         self._roiCache: list[VardaROI] = []
+        self._rows: dict[int, int] = {}  # fid -> row
         self._refreshCache()
 
         collection.sigROIAdded.connect(self._onChanged)
@@ -258,9 +259,13 @@ class ROITableModel(QAbstractTableModel):
 
     def fidForRow(self, row: int) -> int | None:
         """Get the fid for a given row index."""
-        if row < len(self._roiCache):
+        if 0 <= row < len(self._roiCache):
             return self._roiCache[row].fid
         return None
+
+    def rowForFid(self, fid: int) -> int | None:
+        """The row showing the ROI with this fid, or None."""
+        return self._rows.get(fid)
 
     def userColumnAt(self, section: int) -> str | None:
         """Return the user column name at a header section, or None if fixed."""
@@ -278,13 +283,14 @@ class ROITableModel(QAbstractTableModel):
 
     def _refreshCache(self) -> None:
         self._roiCache = self._collection.getAllROIs()
+        self._rows = {roi.fid: row for row, roi in enumerate(self._roiCache)}
 
     def _onVisibilityChanged(self, fid: int) -> None:
         """Repaint just that ROI's checkbox (a reset would lose the selection)."""
-        for row, roi in enumerate(self._roiCache):
-            if roi.fid == fid:
-                index = self.index(row, 0)
-                self.dataChanged.emit(index, index, [Qt.ItemDataRole.CheckStateRole])
+        row = self._rows.get(fid)
+        if row is not None:
+            index = self.index(row, 0)
+            self.dataChanged.emit(index, index, [Qt.ItemDataRole.CheckStateRole])
 
     def _onChanged(self, *args) -> None:
         self.beginResetModel()

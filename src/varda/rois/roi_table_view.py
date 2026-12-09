@@ -3,7 +3,7 @@
 import logging
 
 from PyQt6.QtCore import pyqtSignal, Qt, QSize, QEvent, QPoint
-from PyQt6.QtGui import QColor, QPen, QBrush, QCursor, QAction
+from PyQt6.QtGui import QColor, QPen, QBrush, QCursor, QAction, QKeyEvent
 from PyQt6.QtWidgets import (
     QTableView,
     QStyledItemDelegate,
@@ -26,6 +26,10 @@ class ROITableView(QTableView):
     sigDenominatorClearRequested = pyqtSignal()
     sigTemplateSetRequested = pyqtSignal(int)
     sigTemplateClearRequested = pyqtSignal()
+    # each with the fids to act on: the selected rows
+    sigZoomRequested = pyqtSignal(list)
+    sigPanRequested = pyqtSignal(list)
+    sigDeleteRequested = pyqtSignal(list)
 
     def __init__(self, model: ROITableModel, parent=None):
         super().__init__(parent)
@@ -48,6 +52,28 @@ class ROITableView(QTableView):
         if fid is not None:
             self.roiSelected.emit(fid)
 
+    def selectedFids(self) -> list[int]:
+        """The fids of every selected row, in table order."""
+        selection = self.selectionModel()
+        if selection is None:
+            return []
+        rows = sorted(index.row() for index in selection.selectedRows())
+        fids = [self._roiModel.fidForRow(row) for row in rows]
+        return [fid for fid in fids if fid is not None]
+
+    def keyPressEvent(self, e: QKeyEvent | None) -> None:
+        """Delete or Backspace deletes the selected rows (Undo brings them back)."""
+        if (
+            e is not None
+            and e.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
+            and self.state() != self.State.EditingState
+            and self.selectedFids()
+        ):
+            self.sigDeleteRequested.emit(self.selectedFids())
+            e.accept()
+            return
+        super().keyPressEvent(e)
+
     def _onRowContextMenu(self, pos: QPoint) -> None:
         index = self.indexAt(pos)
         if not index.isValid():
@@ -55,28 +81,48 @@ class ROITableView(QTableView):
         fid = self._roiModel.fidForRow(index.row())
         if fid is None:
             return
+        if fid not in self.selectedFids():
+            self.selectRow(index.row())  # the menu acts on what's selected
         self._buildRowMenu(fid).popup(QCursor.pos())
 
     def _buildRowMenu(self, fid: int) -> QMenu:
+        """The menu for the row of ``fid``: what applies to several ROIs acts
+        on every selected row when ``fid``'s is one of them."""
         menu = QMenu(self)
+        selected = self.selectedFids()
+        fids = selected if fid in selected else [fid]
+        many = len(fids) > 1
+        rois = f"{len(fids)} ROIs" if many else "ROI"
 
-        plotAction = QAction("Plot Spectrum", menu)
-        plotAction.triggered.connect(lambda: self.sigPlotSpectrumRequested.emit(fid))
-        menu.addAction(plotAction)
+        def add(text: str, slot, enabled: bool = True) -> None:
+            action = QAction(text, menu)
+            action.triggered.connect(slot)
+            action.setEnabled(enabled)
+            menu.addAction(action)
 
-        ratioAction = QAction("Plot Ratio Spectrum", menu)
-        ratioAction.triggered.connect(lambda: self.sigPlotRatioRequested.emit(fid))
-        menu.addAction(ratioAction)
+        add(f"Zoom to {rois}", lambda: self.sigZoomRequested.emit(fids))
+        add(f"Pan to {rois}", lambda: self.sigPanRequested.emit(fids))
+        menu.addSeparator()
+
+        add(
+            f"Plot {len(fids)} Spectra" if many else "Plot Spectrum",
+            lambda: [self.sigPlotSpectrumRequested.emit(f) for f in fids],
+        )
+        add("Plot Ratio Spectrum", lambda: self.sigPlotRatioRequested.emit(fid))
 
         menu.addSeparator()
         collection = self._roiModel.collection
-        onlyAction = QAction("Show Only This ROI", menu)
-        onlyAction.triggered.connect(lambda: collection.showOnly(fid))
-        menu.addAction(onlyAction)
-        allAction = QAction("Show All ROIs", menu)
-        allAction.triggered.connect(lambda: collection.setAllVisible(True))
-        allAction.setEnabled(bool(collection.hiddenFids()))
-        menu.addAction(allAction)
+        add(
+            f"Show Only These {len(fids)} ROIs" if many else "Show Only This ROI",
+            lambda: collection.showOnlyFids(fids),
+        )
+        add(f"Show {rois}", lambda: collection.setVisibleFids(fids, True))
+        add(f"Hide {rois}", lambda: collection.setVisibleFids(fids, False))
+        add(
+            "Show All ROIs",
+            lambda: collection.setAllVisible(True),
+            enabled=bool(collection.hiddenFids()),
+        )
 
         menu.addSeparator()
 
@@ -110,6 +156,8 @@ class ROITableView(QTableView):
         )
         menu.addAction(clearTemplateAction)
 
+        menu.addSeparator()
+        add(f"Delete {rois}", lambda: self.sigDeleteRequested.emit(fids))
         return menu
 
     def _onHeaderContextMenu(self, pos: QPoint) -> None:
