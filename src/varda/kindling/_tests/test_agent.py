@@ -186,7 +186,7 @@ def test_an_existing_feature_stops_the_build_until_the_user_wants_it(tmp_path):
         call(
             "point_to_existing",
             feature="Band Math",
-            location="Processing → Spectral Parameters → Band Math",
+            location="Processing → Image Math → Band Math",
             explanation="Write R2300 / R2200.",
         )
     )

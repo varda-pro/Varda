@@ -88,7 +88,7 @@ def test_pointing_to_an_existing_feature_names_it_and_where(plugin):
         call(
             "point_to_existing",
             feature="Band Math",
-            location="Processing → Spectral Parameters → Band Math",
+            location="Processing → Image Math → Band Math",
             explanation="It takes R2300 / R2200.",
         )
     )

@@ -202,10 +202,11 @@ class BandMathAnalysis(Analysis):
     analysisId = "band_math"
     name = "Band Math"
     memoryFactor = 1.5
-    category = "Spectral Parameters"
+    category = "Image Math"
     description = (
-        "A new image from an expression over the bands, e.g. R2300 / R2200 "
-        "(bands nearest 2300 and 2200 nm) or (b10 - b4) / (b10 + b4)."
+        "A new band from an expression over the image's bands: a band ratio "
+        "such as R2300 / R2200 (bands nearest 2300 and 2200 nm), an index such "
+        "as (b10 - b4) / (b10 + b4), or bands of other images on its grid."
     )
 
     expression = StringParameter(

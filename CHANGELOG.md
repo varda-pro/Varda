@@ -29,6 +29,10 @@ can alter results.
 - **Sort the ROI table by any column**: click a header to sort, again to
   reverse, a third time to go back to FID order. Numbers sort by value and
   text in natural order ("ROI 2" before "ROI 10"), with blanks last.
+- **Band Math is now under Processing → Image Math**, first, next to Image
+  Arithmetic (it was under Spectral Parameters). It does band ratios and
+  indices on one image, such as `R2300 / R2200` or `(b10 - b4) / (b10 + b4)`;
+  Image Arithmetic's description points to it.
 - **Clear Plot** in every spectral plot's sidebar (under View) takes every
   curve off the plot; ROI Plots had no way to clear it.
 

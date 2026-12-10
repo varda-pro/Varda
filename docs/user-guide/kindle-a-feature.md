@@ -69,7 +69,7 @@ Before building, the AI checks two things:
   everything in Varda's menus, including installed plugins, and the file
   formats and catalogs Varda supports. If something already does what you
   asked, perhaps under another name, it tells you what and where (for a band
-  ratio: Processing → Spectral Parameters → Band Math, with the expression to
+  ratio: Processing → Image Math → Band Math, with the expression to
   type) and stops. Click **Build Anyway** if that isn't what you need, or say
   what's different and click **Ask for Changes**. A feature that is only
   related doesn't stop the build; the summary mentions it.

@@ -141,8 +141,9 @@ is covered, and the result's description gives how much was (e.g. "CTX
 
 ## Image math and masks
 
-**Band Math** (Processing → Spectral Parameters) makes one band from an
-expression: `R2300 / R2200` (the bands nearest 2300 and 2200 nm),
+**Band Math** (Processing → Image Math) is band math: it makes one band
+from an expression over the image's bands, such as a band ratio
+`R2300 / R2200` (the bands nearest 2300 and 2200 nm),
 `(b10 - b4) / (b10 + b4)` (band numbers), comparisons and `where()`. It can
 use other images on the same pixel grid by their place in the Image List:
 `i3_b1` is band 1 of the 3rd image, so `b1 * (i3_b1 > 0)` keeps band 1
@@ -157,11 +158,12 @@ zero, the log of a negative).
 
 **Processing → Image Math:**
 
+- **Band Math**, above: an expression over bands (a band ratio, an index).
 - **Image Arithmetic** combines the image with another image on the same
   grid, band by band, or with a number: add, subtract, multiply, divide,
   minimum or maximum. The second image has the same bands, or one band
   applied to every band. No data in either (and division by zero) is no
-  data in the result.
+  data in the result. For math between bands of one image, use Band Math.
 - **Threshold to Mask** makes a mask from one band: 1 where its value is
   inside (or outside) a range, 0 elsewhere, no data where the band has
   none. Both ends of the range count as inside. The range starts at the
