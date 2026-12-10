@@ -6,6 +6,26 @@ can alter results.
 
 ## Unreleased
 
+### Added
+
+- **Click an ROI on the image to select it.** With Pixel Select on, a click
+  inside an ROI selects it in the ROI Manager; where ROIs overlap, clicking
+  the same place again steps to the one beneath, and Shift-click adds or
+  removes one. The selection is shared with ROI Plots: selecting an ROI
+  selects its spectrum, and clicking a spectrum selects its ROI. Every
+  selected ROI is highlighted on the image (it used to be only the first).
+- **Undo and Redo for adding and deleting ROIs** (⌘Z and ⇧⌘Z; Ctrl+Z and Ctrl+Y or
+  Ctrl+Shift+Z on Windows and Linux), with an **Undo** button in the ROI Manager.
+  A deleted ROI comes back with its FID, values and visibility. Deleting no
+  longer asks first, and the ROI Manager now says that deleting never
+  changes the file the ROIs were imported from.
+- **Zoom to ROI and Pan to ROI** in the ROI table's right-click menu, for
+  one ROI or every selected one: Zoom fits them in the main view; Pan
+  centers the view on them at the same zoom.
+- **Show Selected and Hide Selected** in the ROI Manager; the right-click
+  menu shows, hides, deletes or plots every selected row. **Plot Spectrum**
+  plots every selected ROI, and the Delete key deletes the selected rows.
+
 ### Fixed
 
 - **Quitting no longer prints a traceback for each task still running**

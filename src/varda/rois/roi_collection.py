@@ -33,6 +33,33 @@ _CORE_COLUMNS = ("name", "color", "roi_type")
 _RESERVED_COLUMNS = frozenset({*_CORE_COLUMNS, "geometry"})
 
 
+# How many changes Undo can go back
+_HISTORY_LIMIT = 100
+
+
+@attrs.frozen
+class _Added:
+    """ROIs that were added: undone by removing them."""
+
+    fids: tuple[int, ...]
+    verb: str = "Add"
+
+
+@attrs.frozen(eq=False)
+class _Removed:
+    """ROIs that were removed, as they were: undone by putting them back."""
+
+    rows: gpd.GeoDataFrame
+    hidden: frozenset[int]
+    verb: str = "Delete"
+
+
+def _changeText(change: _Added | _Removed) -> str:
+    """'Delete ROI', 'Add 3 ROIs', …"""
+    count = len(change.fids) if isinstance(change, _Added) else len(change.rows)
+    return f"{change.verb} ROI" if count == 1 else f"{change.verb} {count} ROIs"
+
+
 @attrs.frozen
 class NewROI:
     """An ROI to add with ``ROICollection.addROIs``."""
@@ -60,6 +87,13 @@ class ROICollection:
         sigCollectionChanged(): emitted on any structural change.
         sigGeoreferenceChanged(): emitted after ``setGeoreference`` changed
             the CRS or transform (the ROIs stay on the same pixels).
+        sigHistoryChanged(): emitted when what Undo or Redo would do changed.
+
+    Undo and Redo (``undo``, ``redo``) cover adding and removing ROIs, each
+    ``addROI``, ``addROIs`` or ``removeROIs`` call one step; edits of names,
+    colors and values are not recorded. A removed ROI comes back with its fid,
+    values and visibility. The ROIs live only here: removing one never changes
+    a file it was imported from.
     """
 
     sigROIAdded = Signal(int)
@@ -70,6 +104,7 @@ class ROICollection:
     sigVisibilityChanged = Signal(int)
     sigCollectionChanged = Signal()
     sigGeoreferenceChanged = Signal()
+    sigHistoryChanged = Signal()
 
     def __init__(
         self,
@@ -89,6 +124,9 @@ class ROICollection:
         # Hidden ROIs are display state: kept apart from the ROIs' data, so
         # they are never exported as a column
         self._hidden: set[int] = set()
+        # Undo and Redo: the changes to reverse, most recent last
+        self._undoStack: list[_Added | _Removed] = []
+        self._redoStack: list[_Added | _Removed] = []
         if crs is not None:
             self._gdf = self._gdf.set_crs(crs)
 
@@ -125,6 +163,7 @@ class ROICollection:
             crs=self._crs,
         )
         self._gdf: pd.DataFrame = pd.concat([self._gdf, new_row])
+        self._record(_Added((fid,)))
 
         self.sigROIAdded.emit(fid)
         self.sigCollectionChanged.emit()
@@ -156,19 +195,100 @@ class ROICollection:
             crs=self._crs,
         )
         self._gdf = pd.concat([self._gdf, added])
+        self._record(_Added(tuple(fids)))
         self.sigROIsAdded.emit(fids)
         self.sigCollectionChanged.emit()
         return fids
 
     def removeROI(self, fid: int) -> None:
         """Remove an ROI by fid."""
-        if fid not in self._gdf.index:
-            raise KeyError(f"No ROI with fid={fid}")
-        self._gdf = self._gdf.drop(index=fid)
-        self._hidden.discard(fid)
+        self.removeROIs([fid])
 
-        self.sigROIRemoved.emit(fid)
+    def removeROIs(self, fids: Sequence[int]) -> None:
+        """Remove ROIs by fid, as one step for Undo; ``sigROIRemoved`` for
+        each, then one ``sigCollectionChanged``."""
+        missing = [fid for fid in fids if fid not in self._gdf.index]
+        if missing:
+            raise KeyError(f"No ROI with fid={missing[0]}")
+        if fids:
+            self._record(self._take(fids))
+
+    def _take(self, fids: Sequence[int]) -> _Removed:
+        """Remove ``fids`` and return them as they were (for Undo)."""
+        removed = _Removed(
+            self._gdf.loc[list(fids)].copy(),
+            frozenset(self._hidden.intersection(fids)),
+        )
+        self._gdf = self._gdf.drop(index=list(fids))
+        self._hidden.difference_update(fids)
+        for fid in fids:
+            self.sigROIRemoved.emit(fid)
         self.sigCollectionChanged.emit()
+        return removed
+
+    def _restore(self, removed: _Removed) -> _Added:
+        """Put removed ROIs back, with their fids, in table order; the
+        columns removed since are left out and the ones added since empty."""
+        rows = removed.rows.reindex(columns=self._gdf.columns)
+        for column in self.userColumns:
+            rows[column] = rows[column].fillna("")
+        self._gdf = pd.concat([self._gdf, rows]).sort_index()
+        self._hidden.update(removed.hidden)
+        fids = [int(fid) for fid in rows.index]
+        self.sigROIsAdded.emit(fids)
+        self.sigCollectionChanged.emit()
+        return _Added(tuple(fids))
+
+    # --- Undo / Redo ---
+
+    def _record(self, change: _Added | _Removed) -> None:
+        self._undoStack = [*self._undoStack, change][-_HISTORY_LIMIT:]
+        self._redoStack = []
+        self.sigHistoryChanged.emit()
+
+    def _reverse(self, change: _Added | _Removed) -> _Added | _Removed:
+        """Reverse ``change``; returns the change that reverses it again,
+        under the same verb (so Redo says what it redoes)."""
+        if isinstance(change, _Removed):
+            return attrs.evolve(self._restore(change), verb=change.verb)
+        return attrs.evolve(self._take(change.fids), verb=change.verb)
+
+    def canUndo(self) -> bool:
+        return bool(self._undoStack)
+
+    def canRedo(self) -> bool:
+        return bool(self._redoStack)
+
+    def undoText(self) -> str | None:
+        """What Undo would undo ('Delete 3 ROIs'), or None."""
+        return _changeText(self._undoStack[-1]) if self._undoStack else None
+
+    def redoText(self) -> str | None:
+        return _changeText(self._redoStack[-1]) if self._redoStack else None
+
+    def undo(self) -> str | None:
+        """Undo the last add or removal; returns what was undone, or None."""
+        if not self._undoStack:
+            return None
+        change = self._undoStack.pop()
+        self._redoStack.append(self._reverse(change))
+        self.sigHistoryChanged.emit()
+        return _changeText(change)
+
+    def redo(self) -> str | None:
+        """Redo the last undone change; returns what was redone, or None."""
+        if not self._redoStack:
+            return None
+        change = self._redoStack.pop()
+        self._undoStack.append(self._reverse(change))
+        self.sigHistoryChanged.emit()
+        return _changeText(change)
+
+    def clearHistory(self) -> None:
+        """Forget what Undo and Redo could do (e.g. after a session is read)."""
+        if self._undoStack or self._redoStack:
+            self._undoStack, self._redoStack = [], []
+            self.sigHistoryChanged.emit()
 
     def getROI(self, fid: int) -> VardaROI:
         """Return an immutable VardaROI snapshot for the given fid."""
@@ -217,13 +337,22 @@ class ROICollection:
         self.sigVisibilityChanged.emit(fid)
 
     def setAllVisible(self, visible: bool) -> None:
-        for fid in self.fids:
+        self.setVisibleFids(self.fids, visible)
+
+    def setVisibleFids(self, fids: Sequence[int], visible: bool) -> None:
+        """Show or hide each of ``fids``."""
+        for fid in fids:
             self.setVisible(fid, visible)
 
     def showOnly(self, fid: int) -> None:
         """Show ``fid`` and hide every other ROI."""
+        self.showOnlyFids([fid])
+
+    def showOnlyFids(self, fids: Sequence[int]) -> None:
+        """Show ``fids`` and hide every other ROI."""
+        shown = set(fids)
         for other in self.fids:
-            self.setVisible(other, other == fid)
+            self.setVisible(other, other in shown)
 
     def __len__(self) -> int:
         return len(self._gdf)
@@ -339,6 +468,39 @@ class ROICollection:
         else:
             # Already pixel coords: (col, row)
             return coords.astype(np.float64)
+
+    def _toStored(self, col: float, row: float) -> tuple[float, float]:
+        """A pixel position in the coordinates the geometry is stored in."""
+        return self._transform * (col, row) if self._crs is not None else (col, row)
+
+    def fidsAt(self, col: float, row: float) -> list[int]:
+        """The visible ROIs that contain pixel position (col, row), smallest
+        first (the one a click most likely means)."""
+        if not len(self._gdf):
+            return []
+        point = shapely.Point(self._toStored(col, row))
+        candidates = self._gdf.iloc[
+            self._gdf.sindex.query(point, predicate="intersects")
+        ]
+        visible = candidates[~candidates.index.isin(list(self._hidden))]
+        return [int(fid) for fid in visible.geometry.area.sort_values().index]
+
+    def pixelBounds(
+        self, fids: Sequence[int]
+    ) -> tuple[float, float, float, float] | None:
+        """(left, top, right, bottom) in pixels around every ROI in ``fids``,
+        or None for none."""
+        if not len(fids):
+            return None
+        x0, y0, x1, y1 = self._gdf.loc[list(fids)].total_bounds
+        if self._crs is None:
+            return float(x0), float(y0), float(x1), float(y1)
+        toPixels = ~self._transform
+        corners = np.array(
+            [toPixels * corner for corner in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))]
+        )
+        (left, top), (right, bottom) = corners.min(axis=0), corners.max(axis=0)
+        return float(left), float(top), float(right), float(bottom)
 
     def getMask(self, fid: int, image: VardaRaster) -> np.ndarray:
         """Create a binary mask for an ROI in the image's pixel space.
@@ -611,6 +773,8 @@ class ROICollection:
         self._crs = crs
         self._transform = transform
         self._gdf = self._gdf.set_crs(crs, allow_override=True)
+        # removed ROIs were kept in the old coordinates
+        self.clearHistory()
         self.sigGeoreferenceChanged.emit()
         self.sigCollectionChanged.emit()
 

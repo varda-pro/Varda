@@ -275,7 +275,12 @@ class CrismRatioWorkspace(QMainWindow):
         )
         # saved ROIs drawn on both views (the browse one through the link)
         self.roiDisplay = ROIDisplayController(self.roiCollection, parent=self)
-        self.roiManager.sigSelectionChanged.connect(self.roiDisplay.highlightROI)
+        self.roiManager.sigSelectionChanged.connect(self.roiDisplay.highlightROIs)
+        # Zoom to and Pan to move the I/F view (the browse view follows while
+        # the views are linked); Undo and Redo work anywhere in the workspace
+        self.roiManager.sigZoomRequested.connect(self.dataView.zoomTo)
+        self.roiManager.sigPanRequested.connect(self.dataView.panTo)
+        self.addActions(self.roiManager.historyActions)
         self._roiViews = {
             "data": self.dataView,
             "browse": _LinkedRoiView(

@@ -6,7 +6,7 @@ from enum import Enum
 from typing import ClassVar, Self
 
 # third party imports
-from PyQt6.QtCore import QPointF, QRect
+from PyQt6.QtCore import QPointF, QRect, QRectF
 from PyQt6.QtWidgets import QMainWindow
 import PyQt6Ads as ads
 
@@ -442,10 +442,14 @@ class DualImageWorkspace(QMainWindow):
         for tm in self._drawingToolManagers:
             tm.sigToolActivated.connect(self._onToolActivated)
 
-        # Wire table selection to highlight
-        self.roiManagerWidget.sigSelectionChanged.connect(
-            self.roiDisplayController.highlightROI
-        )
+        # One ROI selection, highlighted on the views; Zoom to and Pan to
+        # move every view (the images are co-registered); Undo and Redo work
+        # from anywhere in the workspace
+        roiManager = self.roiManagerWidget
+        roiManager.sigSelectionChanged.connect(self.roiDisplayController.highlightROIs)
+        roiManager.sigZoomRequested.connect(self._zoomTo)
+        roiManager.sigPanRequested.connect(self._panTo)
+        self.addActions(roiManager.historyActions)
 
         # Wire viewport right-click -> template-placement context menu. The
         # collection and viewports share a transform (co-registered images), so
@@ -465,6 +469,14 @@ class DualImageWorkspace(QMainWindow):
                 self.viewport1, primary + secondary
             )
 
+    def _zoomTo(self, imageRect: QRectF) -> None:
+        for viewport in self._allViewports():
+            viewport.zoomTo(imageRect)
+
+    def _panTo(self, imageRect: QRectF) -> None:
+        for viewport in self._allViewports():
+            viewport.panTo(imageRect)
+
     def _allViewports(self) -> list[ImageViewport]:
         """Both viewports side by side, or the single overlay viewport."""
         viewports = [self.viewport1]
@@ -477,6 +489,8 @@ class DualImageWorkspace(QMainWindow):
             tool.sigPixelSelected.connect(
                 functools.partial(self._onPixelSelected, tool.viewport.imageEntity)
             )
+            # a click on an ROI selects it (Shift adds or takes it out)
+            tool.sigClicked.connect(self.roiManagerWidget.selectAt)
             # The window around the pixel is the active plot's
             tool.setWindowProvider(
                 lambda: self.pixelSpectraDocks.active.pixelConfig.window()

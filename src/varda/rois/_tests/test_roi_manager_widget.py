@@ -5,7 +5,7 @@ from typing import cast
 
 import numpy as np
 import pytest
-from psygnal import SignalInstance
+from psygnal import Signal, SignalInstance
 from PyQt6.QtWidgets import QMessageBox
 from shapely.geometry import box
 
@@ -26,12 +26,16 @@ BLUE = Color(0.0, 0.0, 1.0, 0.5)
 class _FakePlot:
     """Records plot() and plotWithFill() calls instead of drawing."""
 
+    sigSelectedCurveChanged = Signal(object)
+
     def xValuesFor(self, image, bandCount):
         return VardaPlotWidget.getPlottableWavelengths(image, bandCount)
 
     def __init__(self):
         self.calls = []
         self.fillCalls = []
+        self.plots = []
+        self.selectedCurve = None
 
     def plot(self, x, y, color=None, name=None, **kwargs):
         self.calls.append(
@@ -281,9 +285,10 @@ def test_select_all_and_deselect(qtbot, make_split_image):
     assert w.selectedFids() == []
 
 
-def test_delete_selected_removes_every_selected_roi_after_asking(
+def test_delete_selected_removes_every_selected_roi_and_undo_brings_them_back(
     qtbot, make_split_image, monkeypatch
 ):
+    """Deleting can be undone, so it doesn't ask first."""
     c = ROICollection()
     for i in range(3):
         c.addROI(box(2 + i, 2, 8 + i, 8), f"r{i}", RED, ROIMode.RECTANGLE)
@@ -291,15 +296,12 @@ def test_delete_selected_removes_every_selected_roi_after_asking(
     qtbot.addWidget(w)
     w.selectAllButton.click()
     monkeypatch.setattr(
-        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No
+        QMessageBox, "question", lambda *a, **k: pytest.fail("asked before deleting")
     )
-    w._deleteBtn.click()
-    assert len(c) == 3
-    monkeypatch.setattr(
-        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
-    )
-    w._deleteBtn.click()
+    w.deleteButton.click()
     assert len(c) == 0
+    w.undoButton.click()
+    assert len(c) == 3
 
 
 def test_area_columns_fill_in_from_the_background(qtbot):

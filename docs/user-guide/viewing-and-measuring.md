@@ -586,6 +586,59 @@ The plot doesn't show n; its CSV export has it for every band (`<name> n`,
 see [Pixel spectra](#pixel-spectra)). For one band, you can also add a
 column (below) with the **count** statistic.
 
+### Selecting, showing and finding ROIs
+
+One selection is shared by the image, the ROI table and **ROI Plots**:
+
+- **On the image:** with **Pixel Select** on (the default tool), click
+  inside an ROI to select it. Where ROIs overlap, the smallest one under
+  the pointer is selected first; click the same place again to step to the
+  next one beneath it. **Shift**-click adds an ROI to the selection, or
+  takes it out. A click outside every ROI keeps the selection, and every
+  click still plots that pixel's spectrum. Hidden ROIs can't be clicked.
+- **In the table:** click a row; **Shift**-click selects a range and
+  ⌘-click (Ctrl+click on Windows and Linux) adds or removes single rows.
+- **In ROI Plots:** click an ROI's mean (or ratio) spectrum to select its
+  ROI. Selecting an ROI selects its plotted spectrum, if it has one.
+
+The selected ROIs are drawn on top of the others, with a thicker yellow
+outline. **Plot Spectrum** plots the mean spectrum of every selected ROI.
+**Show Selected** and **Hide Selected** show or hide the selected ROIs on
+the image (the checkbox in each row does one ROI; **Hide All** / **Show
+All** does every ROI).
+
+Right-click a row for what acts on the ROI, or on every selected row when
+the one clicked is selected:
+
+- **Zoom to ROI** shows the ROI(s) close up in the main view, with a 10 %
+  margin each way (at least 8 pixels across). In General Image Analysis the
+  overview's box is fit around them, keeping its shape, and the main view
+  follows; in Dual Image both views move; in the CRISM Ratio workspace the
+  I/F view moves, and the browse view with it while the views are linked.
+- **Pan to ROI** centers the main view on the ROI(s) and keeps its zoom.
+  Near the edge of the image the view stops at the edge, so the ROI may not
+  be centered.
+- **Show Only**, **Show**, **Hide**, and **Delete**.
+
+### Deleting and Undo
+
+**Delete Selected** (or the **Delete** key in the table, or **Delete** in
+the right-click menu) removes the selected ROIs from Varda without asking.
+**Undo** (⌘Z, Ctrl+Z on Windows and Linux) brings them back with their
+FID, class, color, values and visibility, and selects them; **Redo**
+(⇧⌘Z, Ctrl+Y or Ctrl+Shift+Z) deletes them again. The **Undo** button's
+tooltip says what it will undo. Undo also removes ROIs you added (drawn,
+imported, made from a mask or stamped from a template), one step per
+drawing, import or deletion, most recent first, up to 100 steps. Edits of
+classes, colors and values are not undone. A session you open starts with
+nothing to undo, and changing the image's coordinate system clears what
+could be undone.
+
+Deleting never changes a file. Imported ROIs are read into Varda (see
+[Importing vector data](importing-vector-data.md)); the GeoPackage,
+shapefile or other file they came from is left as it is. To keep the ROIs
+as they are now, **Export...** them to a new file.
+
 ### Calculated columns
 
 Double-click a cell of the ROI table (a class, a description, a value) to

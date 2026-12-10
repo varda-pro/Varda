@@ -2,8 +2,13 @@
 
 Bring mapped polygons, points and lines from GIS files into Varda: **Import…**
 in the **ROI Manager** (polygons become ROIs), the **Points Manager** (points)
-and the **Lines** tab (lines). Each import adds to what's already there; it
-can't be undone, but you can delete what it added.
+and the **Lines** tab (lines). Each import adds to what's already there.
+In the ROI Manager, **Undo** (⌘Z, Ctrl+Z on Windows and Linux) takes an
+import back out; in the other managers, delete what it added.
+
+Varda reads the file and keeps its own copy of the features: deleting or
+editing them in Varda never changes the file. **Export...** writes them to a
+new file.
 
 1. Click **Import…** and choose a file. The file dialog opens in the folder
    you last imported from.

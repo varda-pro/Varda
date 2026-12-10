@@ -383,10 +383,15 @@ class GeneralImageAnalysisWorkflow(QMainWindow):
         for tm in (self.toolManager1, self.toolManager2, self.toolManager3):
             tm.sigToolActivated.connect(self._onToolActivated)
 
-        # Wire table selection to display controller highlight
-        self.roiManagerWidget.sigSelectionChanged.connect(
-            self.roiDisplayController.highlightROI
-        )
+        # One ROI selection: highlighted on the views; Zoom to and Pan to
+        # move the main view (the box on the overview drives it); Undo and
+        # Redo work from anywhere in the workspace
+        roiManager = self.roiManagerWidget
+        roiManager.sigSelectionChanged.connect(self.roiDisplayController.highlightROIs)
+        mainView = self.tripleRasterView.mainController
+        roiManager.sigZoomRequested.connect(mainView.zoomTo)
+        roiManager.sigPanRequested.connect(mainView.panTo)
+        self.addActions(roiManager.historyActions)
 
     def _onToolActivated(self, tool) -> None:
         """Connect a pixel or ratio tool's signals when it is activated."""
@@ -394,6 +399,8 @@ class GeneralImageAnalysisWorkflow(QMainWindow):
             tool.sigPixelSelected.connect(
                 functools.partial(self._onPixelSelected, tool.viewport.imageEntity)
             )
+            # a click on an ROI selects it (Shift adds or takes it out)
+            tool.sigClicked.connect(self.roiManagerWidget.selectAt)
             self.setStatusMessage(
                 f"Click a pixel to plot its spectrum; {controlClick('drag')} "
                 "follows the pointer. Drag to pan, scroll to zoom."

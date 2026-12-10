@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyqtgraph as pg
+from PyQt6.QtCore import QItemSelection, QItemSelectionModel, QPointF, QRectF, Qt
 from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import (
     QFileDialog,
     QFormLayout,
@@ -23,6 +25,7 @@ from PyQt6.QtWidgets import (
 
 from shapely.geometry import Polygon
 
+from varda.common.keys import shortcutText
 from varda.common.parameter_widgets import connectWhileAlive
 from varda.geo.vector_files import EXPORT_FILE_FILTER
 from varda.image_loading.crism_geometry import (
@@ -36,7 +39,7 @@ from varda.image_loading.crism_geometry import (
 )
 from varda.image_loading.crism_geometry_chooser import chooseGeometryButton
 from varda.common.ui import FlowLayout
-from varda.plotting.plot import VardaPlotWidget
+from varda.plotting.plot import Curve, VardaPlotWidget
 from varda.rois.add_column_dialog import AddColumnDialog
 from varda.rois.roi_calculations import AreaTask, CalculatedColumns
 from varda.rois.mask_roi_dialog import NewClassFromMaskDialog
@@ -64,7 +67,10 @@ class ROIManagerWidget(QWidget):
     the plotting logic is not duplicated across workspaces.
     """
 
-    sigSelectionChanged = pyqtSignal(object)  # emits fid (int) or None
+    sigSelectionChanged = pyqtSignal(list)  # the selected fids, in table order
+    # Zoom to / Pan to: the selected ROIs' bounds, in image pixels
+    sigZoomRequested = pyqtSignal(QRectF)
+    sigPanRequested = pyqtSignal(QRectF)
     sigDenominatorChanged = pyqtSignal(object)  # emits fid (int) or None
     sigTemplateChanged = pyqtSignal(object)  # emits fid (int) or None
 
@@ -85,6 +91,9 @@ class ROIManagerWidget(QWidget):
         self._plotWidget = plotWidget
         self._denominatorFid: int | None = None
         self._templateFid: int | None = None
+        # the curves plotted for each ROI, to select with it
+        self._curves: dict[int, list[Curve]] = {}
+        self._syncingPlot = False
 
         # Model / View
         self._images = images
@@ -115,8 +124,38 @@ class ROIManagerWidget(QWidget):
         collection.sigCollectionChanged.connect(self._updateVisibilityButton)
         self._updateVisibilityButton()
 
-        self._deleteBtn = QPushButton("Delete Selected")
-        self._deleteBtn.clicked.connect(self._deleteSelected)
+        self.showSelectedButton = QPushButton("Show Selected")
+        self.showSelectedButton.setToolTip("Show the selected ROIs on the image")
+        self.showSelectedButton.clicked.connect(lambda: self._setSelectedVisible(True))
+        self.hideSelectedButton = QPushButton("Hide Selected")
+        self.hideSelectedButton.setToolTip("Hide the selected ROIs on the image")
+        self.hideSelectedButton.clicked.connect(lambda: self._setSelectedVisible(False))
+
+        self.deleteButton = QPushButton("Delete Selected")
+        self.deleteButton.setToolTip(
+            "Remove the selected ROIs from Varda (Delete key). A file they "
+            f"were imported from is never changed; {shortcutText('Ctrl+Z')} "
+            "brings them back."
+        )
+        self.deleteButton.clicked.connect(self._deleteSelected)
+
+        # Undo / Redo of adding and deleting ROIs (the collection's history)
+        self.undoAction = QAction("Undo", self)
+        self.undoAction.setShortcuts(QKeySequence.StandardKey.Undo)
+        self.undoAction.triggered.connect(self.undo)
+        self.redoAction = QAction("Redo", self)
+        self.redoAction.setShortcuts(QKeySequence.StandardKey.Redo)
+        self.redoAction.triggered.connect(self.redo)
+        for action in self.historyActions:
+            action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.addAction(action)
+        self.undoButton = QPushButton("Undo")
+        self.undoButton.clicked.connect(self.undo)
+        collection.sigHistoryChanged.connect(self._updateHistory)
+        # what was just deleted or undone, and that files are never changed
+        self.statusLabel = QLabel()
+        self.statusLabel.setWordWrap(True)
+        self.statusLabel.setVisible(False)
 
         self.fromMaskButton = QPushButton("From Threshold or Mask…")
         self.fromMaskButton.setToolTip(
@@ -137,9 +176,9 @@ class ROIManagerWidget(QWidget):
         )
         self.importButton.clicked.connect(self.importer.chooseFile)
 
-        self._plotBtn = QPushButton("Plot Spectrum")
-        self._plotBtn.clicked.connect(self._plotSelected)
-        self._plotBtn.setEnabled(False)
+        self.plotButton = QPushButton("Plot Spectrum")
+        self.plotButton.setToolTip("Plot the mean spectrum of every selected ROI")
+        self.plotButton.clicked.connect(self._plotSelected)
 
         # "Lock to sensor column" toggle for template placement, enabled only
         # when the image's CRISM detector columns are known; where they
@@ -156,12 +195,15 @@ class ROIManagerWidget(QWidget):
             self.selectAllButton,
             self.deselectButton,
             self.visibilityButton,
-            self._deleteBtn,
+            self.showSelectedButton,
+            self.hideSelectedButton,
+            self.deleteButton,
+            self.undoButton,
             self.fromMaskButton,
             self._addColumnBtn,
             self.importButton,
             self._exportBtn,
-            self._plotBtn,
+            self.plotButton,
             self._lockColumnCheck,
             self.chooseGeometryButton,
         ):
@@ -171,12 +213,21 @@ class ROIManagerWidget(QWidget):
         if drawingState is not None:
             layout.addWidget(self._drawingBox(drawingState))
         layout.addLayout(btnRow)
+        layout.addWidget(self.statusLabel)
+        # a few rows at least: in a short dock the panel scrolls instead
+        self._table.setMinimumHeight(140)
         layout.addWidget(self._table)
 
-        # Forward table selection changes as fid
+        # Forward table selection changes as fids. The model resets (losing
+        # the selection) on every change, so follow the reset too.
         selModel = self._table.selectionModel()
         if selModel is not None:
             selModel.selectionChanged.connect(self._onSelectionChanged)
+        self._model.modelReset.connect(self._onSelectionChanged)
+        self._onSelectionChanged()
+        self._updateHistory()
+        # a curve clicked in the plot selects its ROI
+        plotWidget.sigSelectedCurveChanged.connect(self._onCurveSelected)
 
         # Wire row context-menu actions
         self._table.sigPlotSpectrumRequested.connect(self.plotSpectrum)
@@ -187,6 +238,9 @@ class ROIManagerWidget(QWidget):
         )
         self._table.sigTemplateSetRequested.connect(self.setTemplate)
         self._table.sigTemplateClearRequested.connect(lambda: self.setTemplate(None))
+        self._table.sigZoomRequested.connect(self.zoomTo)
+        self._table.sigPanRequested.connect(self.panTo)
+        self._table.sigDeleteRequested.connect(self.deleteROIs)
 
         # Keep denominator state consistent if its ROI is deleted
         collection.sigROIRemoved.connect(self._onROIRemoved)
@@ -233,21 +287,173 @@ class ROIManagerWidget(QWidget):
     def denominatorFid(self) -> int | None:
         return self._denominatorFid
 
+    @property
+    def historyActions(self) -> tuple[QAction, QAction]:
+        """Undo and Redo, for the workspace to add to itself as well, so
+        their shortcuts work wherever in it the focus is."""
+        return self.undoAction, self.redoAction
+
     def selectedFids(self) -> list[int]:
         """The fids of every selected row, in table order."""
-        selection = self._table.selectionModel()
-        if selection is None:
-            return []
-        rows = sorted(index.row() for index in selection.selectedRows())
-        fids = [self._model.fidForRow(row) for row in rows]
-        return [fid for fid in fids if fid is not None]
+        return self._table.selectedFids()
 
     def selectedFid(self) -> int | None:
-        """Return the fid of the currently selected row, or None."""
-        idxs = self._table.selectionModel().selectedRows()
-        if not idxs:
+        """Return the fid of the first selected row, or None."""
+        fids = self.selectedFids()
+        return fids[0] if fids else None
+
+    # --- Selection ---
+
+    def selectFids(self, fids: Sequence[int]) -> None:
+        """Select exactly the rows of ``fids`` and scroll to the first."""
+        selection = QItemSelection()
+        rows = [self._model.rowForFid(fid) for fid in fids]
+        rows = [row for row in rows if row is not None]
+        last = self._model.columnCount() - 1
+        for row in rows:
+            selection.select(self._model.index(row, 0), self._model.index(row, last))
+        selModel = self._table.selectionModel()
+        if selModel is None:
+            return
+        flags = QItemSelectionModel.SelectionFlag
+        selModel.select(selection, flags.ClearAndSelect | flags.Rows)
+        if rows:
+            current = self._model.index(rows[-1], 0)
+            selModel.setCurrentIndex(current, flags.NoUpdate)
+            self._table.scrollTo(self._model.index(rows[0], 0))
+
+    def selectAt(self, imagePos: QPointF, modifiers: Qt.KeyboardModifier) -> None:
+        """Select the ROI under a click on the image (``imagePos`` in image
+        pixels): the smallest visible one, or, when that one alone is
+        selected already, the next one beneath it, so clicking again steps
+        through overlapping ROIs. With Shift, add it to the selection or take
+        it out. A click on no ROI leaves the selection as it is."""
+        under = self._collection.fidsAt(imagePos.x(), imagePos.y())
+        if not under:
+            return
+        selected = self.selectedFids()
+        if modifiers & Qt.KeyboardModifier.ShiftModifier:
+            fid = under[0]
+            self.selectFids(
+                [f for f in selected if f != fid]
+                if fid in selected
+                else [*selected, fid]
+            )
+            return
+        if len(selected) == 1 and selected[0] in under:
+            self.selectFids([under[(under.index(selected[0]) + 1) % len(under)]])
+        else:
+            self.selectFids([under[0]])
+
+    # --- Zoom to / Pan to ---
+
+    def _bounds(self, fids: Sequence[int]) -> QRectF | None:
+        bounds = self._collection.pixelBounds(fids)
+        if bounds is None:
             return None
-        return self._model.fidForRow(idxs[0].row())
+        left, top, right, bottom = bounds
+        return QRectF(left, top, right - left, bottom - top)
+
+    def zoomTo(self, fids: Sequence[int]) -> None:
+        """Ask the workspace to show these ROIs close up in the main view."""
+        bounds = self._bounds(fids)
+        if bounds is not None:
+            self.sigZoomRequested.emit(bounds)
+
+    def panTo(self, fids: Sequence[int]) -> None:
+        """Ask the workspace to center the main view on these ROIs, at the
+        zoom it has."""
+        bounds = self._bounds(fids)
+        if bounds is not None:
+            self.sigPanRequested.emit(bounds)
+
+    def zoomToSelected(self) -> None:
+        self.zoomTo(self.selectedFids())
+
+    def panToSelected(self) -> None:
+        self.panTo(self.selectedFids())
+
+    # --- Deleting and Undo ---
+
+    def deleteROIs(self, fids: Sequence[int]) -> None:
+        """Delete ROIs from Varda; Undo brings them back. Files they came
+        from are never changed (the ROIs were read from them)."""
+        if not fids:
+            return
+        self._collection.removeROIs(fids)
+        count, them = (
+            (f"{len(fids)} ROIs", "them") if len(fids) > 1 else ("1 ROI", "it")
+        )
+        self._showStatus(
+            f"Deleted {count} in Varda; files are never changed. "
+            f"{shortcutText('Ctrl+Z')} brings {them} back."
+        )
+
+    def undo(self) -> None:
+        self._stepHistory(self._collection.undo, "Undid")
+
+    def redo(self) -> None:
+        self._stepHistory(self._collection.redo, "Redid")
+
+    def _stepHistory(self, step: Callable[[], str | None], verb: str) -> None:
+        """Undo or redo, then select the ROIs that came back."""
+        before = set(self._collection.fids)
+        done = step()
+        if done is None:
+            return
+        self._showStatus(f"{verb}: {done}.")
+        back = [fid for fid in self._collection.fids if fid not in before]
+        if back:
+            self.selectFids(back)
+
+    def _showStatus(self, text: str) -> None:
+        self.statusLabel.setText(text)
+        self.statusLabel.setVisible(True)
+
+    def _updateHistory(self) -> None:
+        undo, redo = self._collection.undoText(), self._collection.redoText()
+        self.undoAction.setEnabled(undo is not None)
+        self.redoAction.setEnabled(redo is not None)
+        self.undoAction.setText(f"Undo {undo}" if undo else "Undo")
+        self.redoAction.setText(f"Redo {redo}" if redo else "Redo")
+        self.undoButton.setEnabled(undo is not None)
+        keys = shortcutText("Ctrl+Z")
+        self.undoButton.setToolTip(
+            f"Undo {undo} ({keys}; Redo: {shortcutText('Ctrl+Shift+Z')})"
+            if undo
+            else f"Undo adding or deleting ROIs ({keys})"
+        )
+
+    # --- Plot link ---
+
+    def _rememberCurve(self, fid: int, curve: Curve | None) -> None:
+        if curve is not None:
+            self._curves.setdefault(fid, []).append(curve)
+
+    def _plottedCurves(self, fid: int) -> list[Curve]:
+        """The curves of ``fid`` still on the plot."""
+        shown = [c for c in self._curves.get(fid, []) if c in self._plotWidget.plots]
+        self._curves[fid] = shown
+        return shown
+
+    def _selectCurveOf(self, fid: int) -> None:
+        curves = self._plottedCurves(fid)
+        if not curves or self._plotWidget.selectedCurve in curves:
+            return
+        self._syncingPlot = True
+        try:
+            self._plotWidget.selectPlot(curves[-1])
+        finally:
+            self._syncingPlot = False
+
+    def _onCurveSelected(self, curve: Curve | None) -> None:
+        if curve is None or self._syncingPlot:
+            return
+        for fid, curves in self._curves.items():
+            if curve in curves and fid in self._collection.fids:
+                if self.selectedFids() != [fid]:
+                    self.selectFids([fid])
+                return
 
     # --- Plotting / ratio ---
 
@@ -383,6 +589,7 @@ class ROIManagerWidget(QWidget):
             f"ROI “{roi.name}”",
             int(np.asarray(stats["pixel_count"])),
         )
+        self._rememberCurve(fid, curve)
 
     def plotRatioSpectrum(self, fid: int) -> None:
         """Plot an ROI's mean spectrum divided by the denominator's mean."""
@@ -402,23 +609,31 @@ class ROIManagerWidget(QWidget):
         wavelengths = VardaPlotWidget.getPlottableWavelengths(
             self._image, len(ratio.values)
         )
-        self._plotWidget.plot(
+        curve = self._plotWidget.plot(
             wavelengths,
             ratio.values,
             color=numerator.color,
             name=f"{numerator.name} / {denominator.name}",
         )
+        self._rememberCurve(fid, curve)
 
     # --- Internal handlers ---
 
-    def _onSelectionChanged(self, selected, _deselected) -> None:
-        if not selected.indexes():
-            self.sigSelectionChanged.emit(None)
-            self._plotBtn.setEnabled(False)
-            return
-        fid = self._model.fidForRow(selected.indexes()[0].row())
-        self.sigSelectionChanged.emit(fid)
-        self._plotBtn.setEnabled(fid is not None)
+    def _onSelectionChanged(self, *_args) -> None:
+        fids = self.selectedFids()
+        for button in (
+            self.plotButton,
+            self.showSelectedButton,
+            self.hideSelectedButton,
+            self.deleteButton,
+        ):
+            button.setEnabled(bool(fids))
+        self.sigSelectionChanged.emit(fids)
+        # the ROI just clicked (the current row), or the last selected
+        current = self._model.fidForRow(self._table.currentIndex().row())
+        fid = current if current in fids else (fids[-1] if fids else None)
+        if fid is not None:
+            self._selectCurveOf(fid)
 
     def _onROIRemoved(self, fid: int) -> None:
         if fid == self._denominatorFid:
@@ -435,9 +650,11 @@ class ROIManagerWidget(QWidget):
         return geometry
 
     def _plotSelected(self) -> None:
-        fid = self.selectedFid()
-        if fid is not None:
+        for fid in self.selectedFids():
             self.plotSpectrum(fid)
+
+    def _setSelectedVisible(self, visible: bool) -> None:
+        self._collection.setVisibleFids(self.selectedFids(), visible)
 
     def _anyVisible(self) -> bool:
         return any(self._collection.isVisible(fid) for fid in self._collection.fids)
@@ -451,15 +668,7 @@ class ROIManagerWidget(QWidget):
         self.visibilityButton.setEnabled(len(self._collection) > 0)
 
     def _deleteSelected(self) -> None:
-        fids = self.selectedFids()
-        if len(fids) > 1:
-            answer = QMessageBox.question(
-                self, "Delete ROIs", f"Delete the {len(fids)} selected ROIs?"
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-        for fid in fids:
-            self._collection.removeROI(fid)
+        self.deleteROIs(self.selectedFids())
 
     def _newClassFromMask(self) -> None:
         NewClassFromMaskDialog(

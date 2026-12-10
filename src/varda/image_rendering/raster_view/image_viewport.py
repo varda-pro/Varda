@@ -130,6 +130,20 @@ class _LegendOverlay(QLabel):
         self.move(area.right() - self.width() - self._MARGIN, area.top() + self._MARGIN)
 
 
+# Zoom to ROI shows at least this many pixels across
+MIN_ZOOM_EXTENT = 8.0
+
+
+def _atLeast(rect: QRectF, extent: float = MIN_ZOOM_EXTENT) -> QRectF:
+    """``rect`` grown about its center to at least ``extent`` each way, so a
+    one-pixel ROI isn't blown up to fill the view."""
+    grown = QRectF(rect)
+    grown.setWidth(max(rect.width(), extent))
+    grown.setHeight(max(rect.height(), extent))
+    grown.moveCenter(rect.center())
+    return grown
+
+
 class ImageViewport(QWidget):
     """
     Generic image viewer: holds a single Viewbox with an ImageRegionItem, and helper methods.
@@ -297,6 +311,35 @@ class ImageViewport(QWidget):
     def setViewRange(self, rect: QRectF, padding: float = 0):
         """Set the displayed range, in view (data) coordinates."""
         self._vb.setRange(rect=rect, padding=padding)
+
+    def zoomTo(self, imageRect: QRectF) -> None:
+        """Show ``imageRect`` (full-image pixels) close up, with a margin
+        (Zoom to ROI); linked views follow, as after a zoom by hand."""
+        self.setViewRange(_atLeast(self._localRect(imageRect)), padding=0.1)
+        self.sigViewRangeChangedManually.emit()
+
+    def panTo(self, imageRect: QRectF) -> None:
+        """Center the view on ``imageRect`` (full-image pixels) at the same
+        zoom (Pan to ROI); linked views follow."""
+        shown = self.viewRect()
+        shown.moveCenter(self._localRect(imageRect).center())
+        self.setViewRange(shown)
+        self.sigViewRangeChangedManually.emit()
+
+    def _localRect(self, imageRect: QRectF) -> QRectF:
+        corners = np.asarray(
+            self.pixelToLocalCoords(
+                np.array(
+                    [
+                        [imageRect.left(), imageRect.top()],
+                        [imageRect.right(), imageRect.bottom()],
+                    ]
+                )
+            ),
+            dtype=float,
+        )
+        (left, top), (right, bottom) = corners.min(axis=0), corners.max(axis=0)
+        return QRectF(left, top, right - left, bottom - top)
 
     # --- Coordinate conversion ---
 
