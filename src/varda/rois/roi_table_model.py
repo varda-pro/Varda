@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from PyQt6.QtCore import Qt, QAbstractTableModel, QModelIndex, QVariant
 from PyQt6.QtGui import QColor, QFont
@@ -21,6 +23,23 @@ def _formatValue(value) -> str:
     if isinstance(value, float | np.floating):
         return "" if np.isnan(value) else f"{value:.6g}"
     return str(value)
+
+
+def _naturalKey(text: str) -> tuple:
+    """Text compared case-insensitively, with runs of digits as numbers, so
+    "ROI 2" comes before "ROI 10"."""
+    parts = re.split(r"(\d+)", text.casefold())
+    return tuple(int(part) if i % 2 else part for i, part in enumerate(parts))
+
+
+def _sortKey(value) -> tuple | None:
+    """How a cell sorts: numbers by value before text, text in natural order;
+    None for a missing value (blank or NaN), which sorts last either way."""
+    if _isNumber(value):
+        number = float(value)
+        return None if np.isnan(number) else (0, number)
+    text = "" if value is None else str(value).strip()
+    return (1, _naturalKey(text)) if text else None
 
 
 def _isNumber(value) -> bool:
@@ -78,6 +97,9 @@ class ROITableModel(QAbstractTableModel):
         self._templateFid: int | None = None
         self._roiCache: list[VardaROI] = []
         self._rows: dict[int, int] = {}  # fid -> row
+        # the column the rows are sorted by (-1: FID order) and in which order
+        self._sortColumn = -1
+        self._sortOrder = Qt.SortOrder.AscendingOrder
         self._refreshCache()
 
         collection.sigROIAdded.connect(self._onChanged)
@@ -257,6 +279,27 @@ class ROITableModel(QAbstractTableModel):
         # which refreshes the cache and resets the model.
         return True
 
+    def sort(
+        self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder
+    ) -> None:
+        """Sort the rows by a column (-1: back to FID order). The order holds
+        as ROIs are added or edited; the selection stays on the same ROIs."""
+        self._sortColumn, self._sortOrder = column, order
+        self.layoutAboutToBeChanged.emit()
+        persistent = self.persistentIndexList()
+        fids = [self.fidForRow(index.row()) for index in persistent]
+        self._refreshCache()
+        self.changePersistentIndexList(
+            persistent,
+            [
+                self.index(self._rows[fid], index.column())
+                if fid in self._rows
+                else QModelIndex()
+                for fid, index in zip(fids, persistent)
+            ],
+        )
+        self.layoutChanged.emit()
+
     def fidForRow(self, row: int) -> int | None:
         """Get the fid for a given row index."""
         if 0 <= row < len(self._roiCache):
@@ -282,8 +325,35 @@ class ROITableModel(QAbstractTableModel):
         return self._collection.userColumns
 
     def _refreshCache(self) -> None:
-        self._roiCache = self._collection.getAllROIs()
+        self._roiCache = self._sorted(self._collection.getAllROIs())
         self._rows = {roi.fid: row for row, roi in enumerate(self._roiCache)}
+
+    def _sorted(self, rois: list[VardaROI]) -> list[VardaROI]:
+        """``rois`` (in FID order) in the sort order; ties keep FID order and
+        missing values go last whichever way the column is sorted."""
+        if not 0 <= self._sortColumn < self.columnCount():
+            return rois
+        keys = [(roi, self._sortValue(roi)) for roi in rois]
+        present = [(roi, key) for roi, key in keys if key is not None]
+        missing = [roi for roi, key in keys if key is None]
+        present.sort(
+            key=lambda pair: pair[1],
+            reverse=self._sortOrder == Qt.SortOrder.DescendingOrder,
+        )
+        return [roi for roi, _ in present] + missing
+
+    def _sortValue(self, roi: VardaROI) -> tuple | None:
+        column = self._sortColumn
+        if column == 0:
+            return (0, roi.fid)
+        if column == 1:
+            return _sortKey(roi.name)
+        if column == 2:  # colors group together, by hue
+            hue, saturation, value, _ = roi.color.toQColor().getHsvF()
+            return (0, (hue, saturation, value))
+        if column == 3:
+            return _sortKey(roi.roiType.name)
+        return _sortKey(roi.properties.get(self.userColumnAt(column) or ""))
 
     def _onVisibilityChanged(self, fid: int) -> None:
         """Repaint just that ROI's checkbox (a reset would lose the selection)."""

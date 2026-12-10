@@ -170,6 +170,10 @@ class ImageViewport(QWidget):
     sigContextMenuRequested = pyqtSignal(float, float, object)
     # A link in the legend was clicked (its href), see setLegend
     sigLegendLink = pyqtSignal(str)
+    # A plain left click on the image, whatever tool is on (a tool that draws
+    # with clicks takes the press, so its clicks never get here): where, in
+    # image pixels, and the keys held. For selecting the ROI under the pointer.
+    sigClicked = pyqtSignal(QPointF, object)
 
     def __init__(self, imageRenderer: ImageRenderer, parent=None):
         super().__init__(parent)
@@ -540,6 +544,8 @@ class ImageViewport(QWidget):
             if tool.onPointerEvent(pointerEvent):
                 event.accept()
                 break
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.sigClicked.emit(pointerEvent.imagePos, event.modifiers())
 
     def _buildPointerEvent(self, action: PointerAction, event) -> PointerEvent:
         localPos = self._imageItem.mapFromScene(event.scenePos())

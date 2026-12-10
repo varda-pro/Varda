@@ -623,13 +623,24 @@ class VardaPlotWidget(QWidget):
         )
         hint.setWordWrap(True)
 
+        self.clearButton = (
+            ButtonBuilder("Clear Plot")
+            .onClick(self.clearPlots)
+            .withToolTip("Take every curve off this plot (to remove one, select it)")
+        )
+        self.clearButton.setEnabled(False)
+
         # Most-used controls first: getting the view right, then what's
         # plotted, then per-curve tweaks, then cosmetics.
         sidebar = _SidebarLayout(Qt.AlignmentFlag.AlignTop, margins=0).withWidget(
             SectionBox(
                 "View",
                 VBoxBuilder()
-                .withWidget(ButtonBuilder("Fit to Data").onClick(self.fitToData))
+                .withLayout(
+                    FlowLayout()
+                    .withWidget(ButtonBuilder("Fit to Data").onClick(self.fitToData))
+                    .withWidget(self.clearButton)
+                )
                 .withWidget(
                     ButtonBuilder("Export…")
                     .onClick(self.exportWithDialog)
@@ -1041,6 +1052,7 @@ class VardaPlotWidget(QWidget):
         auto-ranged axis refits now. pyqtgraph would refit only at the next
         repaint, and a visible-only Y (Fit Y To X Range) not even then, so a
         spectrum taller than the view (a hovered pixel, say) stayed cut off."""
+        self.clearButton.setEnabled(bool(self.plots))
         self._updateViewLimits()
         if self.plots and self.viewConfig.rangeMode.value is not RangeMode.MANUAL:
             self.viewBox.updateAutoRange()
@@ -1442,11 +1454,11 @@ class VardaPlotWidget(QWidget):
         label = f"Wavelength ({unitLabel(unit)})" if unit is not None else "Band"
         self.plotItem.setLabel("bottom", label)
 
-    def clearPlots(self):
-        for curve in self.plots:
-            self._removeCurveItems(curve)
-        self.plots.clear()
-        self._curvesChanged()
+    def clearPlots(self) -> None:
+        """Take every curve off the plot, each as removePlot would (so a
+        subclass forgets what it kept about them)."""
+        for curve in list(self.plots):
+            self.removePlot(curve)
 
     def _removeCurveItems(self, curve: Curve) -> None:
         self.plotItem.removeItem(curve.plotDataItem)

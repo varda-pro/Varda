@@ -43,6 +43,11 @@ class ROITableView(QTableView):
         if header is not None:
             header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             header.customContextMenuRequested.connect(self._onHeaderContextMenu)
+            # Click a header to sort by it, again to reverse, a third time to
+            # go back to FID order (the order they were added in)
+            header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+            header.setSortIndicatorClearable(True)
+        self.setSortingEnabled(True)
 
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._onRowContextMenu)
