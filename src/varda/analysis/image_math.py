@@ -99,7 +99,8 @@ class ImageArithmeticAnalysis(Analysis):
         "Combine the image with another image on the same pixel grid (with the "
         "same bands, or one band applied to every band), or with a number: add, "
         "subtract, multiply, divide, minimum or maximum, band by band. No data "
-        "in either, and division by zero, are no data in the result."
+        "in either, and division by zero, are no data in the result. For math "
+        "between bands of one image (a band ratio or an index), use Band Math."
     )
 
     operation = EnumParameter("Operation", Operation)

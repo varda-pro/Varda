@@ -2,13 +2,14 @@
 selection is highlighted, Zoom to and Pan to move the main view, and Undo
 works from anywhere in the workspace."""
 
-from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtCore import QRectF, Qt
 from shapely.geometry import box
 
 from varda.common.entities import Color, ROIMode
 from varda.image_rendering.raster_view.viewport_tools.pixel_select_tool import (
     PixelSelectTool,
 )
+from varda.image_rendering.raster_view.viewport_tools.roi_tools import ROIDrawTool
 from varda.utilities.debug import generate_random_image
 from varda.workspaces.general_image_analysis import (
     GeneralImageAnalysisConfig,
@@ -26,16 +27,48 @@ def _workflow(qtbot):
     return workflow
 
 
-def test_clicking_an_roi_on_the_main_view_selects_and_highlights_it(qtbot):
+def _clickMainView(qtbot, workflow) -> None:
+    """A real mouse click in the middle of the main view."""
+    widget = workflow.tripleRasterView.viewport2._gv.viewport()
+    qtbot.mouseClick(widget, Qt.MouseButton.LeftButton, pos=widget.rect().center())
+    qtbot.wait(20)
+
+
+def _shown(qtbot, workflow):
+    workflow.resize(1200, 800)
+    workflow.show()
+    qtbot.waitExposed(workflow)
+    # an ROI over the whole image, so the middle of the main view is on it
+    return workflow.roiCollection.addROI(box(0, 0, 80, 60), "a", RED, ROIMode.POLYGON)
+
+
+def test_clicking_an_roi_with_no_tool_on_selects_and_highlights_it(qtbot):
     workflow = _workflow(qtbot)
-    fid = workflow.roiCollection.addROI(box(10, 10, 20, 20), "a", RED, ROIMode.POLYGON)
-    workflow.toolManager2.activateTool(PixelSelectTool)
-    tool = workflow.toolManager2.activeTool
-    assert isinstance(tool, PixelSelectTool)
-    tool.sigClicked.emit(QPointF(15, 15), Qt.KeyboardModifier.NoModifier)
+    fid = _shown(qtbot, workflow)
+    assert workflow.toolManager2.activeTool is None  # plain navigation
+    _clickMainView(qtbot, workflow)
     assert workflow.roiManagerWidget.selectedFids() == [fid]
     handle = workflow.roiDisplayController._items["viewport2"][fid]
     assert handle.isHighlighted
+
+
+def test_clicking_an_roi_with_pixel_select_on_selects_it_once(qtbot):
+    workflow = _workflow(qtbot)
+    fid = _shown(qtbot, workflow)
+    workflow.roiCollection.addROI(box(0, 0, 80, 60), "b", RED, ROIMode.POLYGON)
+    workflow.toolManager2.activateTool(PixelSelectTool)
+    _clickMainView(qtbot, workflow)
+    # one click picks one ROI (two would have cycled to the one beneath)
+    assert len(workflow.roiManagerWidget.selectedFids()) == 1
+    assert fid in workflow.roiCollection.fidsAt(40, 30)
+
+
+def test_a_click_that_draws_an_roi_selects_nothing(qtbot):
+    workflow = _workflow(qtbot)
+    _shown(qtbot, workflow)
+    workflow.toolManager2.activateTool(ROIDrawTool)
+    _clickMainView(qtbot, workflow)
+    assert workflow.roiManagerWidget.selectedFids() == []
 
 
 def test_zoom_to_and_pan_to_move_the_main_view(qtbot):

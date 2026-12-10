@@ -2,13 +2,10 @@
 and Undo works from anywhere in the workspace."""
 
 import pytest
-from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtCore import QRectF, Qt
 from shapely.geometry import box
 
 from varda.common.entities import Color, ROIMode
-from varda.image_rendering.raster_view.viewport_tools.pixel_select_tool import (
-    PixelSelectTool,
-)
 from varda.utilities.debug import generate_random_image
 from varda.workspaces.dual_image_workspace.dual_image_workspace import (
     DualImageWorkspace,
@@ -28,11 +25,15 @@ def workspace(qtbot):
     return workspace
 
 
-def test_a_click_on_either_view_selects_the_roi(workspace):
-    fid = workspace.roiCollection.addROI(box(5, 5, 15, 15), "a", RED, ROIMode.POLYGON)
-    manager = workspace._drawingToolManagers[-1]
-    manager.activateTool(PixelSelectTool)
-    manager.activeTool.sigClicked.emit(QPointF(10, 10), Qt.KeyboardModifier.NoModifier)
+@pytest.mark.parametrize("side", [0, 1])
+def test_a_click_on_either_view_selects_the_roi(qtbot, workspace, side):
+    workspace.resize(1200, 800)
+    workspace.show()
+    qtbot.waitExposed(workspace)
+    fid = workspace.roiCollection.addROI(box(0, 0, 60, 40), "a", RED, ROIMode.POLYGON)
+    widget = workspace._allViewports()[side]._gv.viewport()
+    qtbot.mouseClick(widget, Qt.MouseButton.LeftButton, pos=widget.rect().center())
+    qtbot.wait(20)
     assert workspace.roiManagerWidget.selectedFids() == [fid]
 
 

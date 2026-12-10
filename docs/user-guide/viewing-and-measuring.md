@@ -476,7 +476,8 @@ Hourglass):
   keys act only while the plot has the keyboard focus (clicking the plot
   gives it the focus), never while you are typing in a field of the sidebar.
   A plain drag that starts on the selected curve drags it to another plot;
-  any other drag pans or zooms as above.
+  any other drag pans or zooms as above. **Clear Plot** (under **View**)
+  takes every curve off the plot.
 - **Up** and **Down** move the selected curve up or down by 2 % of the Y
   range on screen (**Shift** for 10 %), so you can line it up against another,
   e.g. a library spectrum against your ratio after stretching Y. Each press
@@ -590,14 +591,23 @@ column (below) with the **count** statistic.
 
 One selection is shared by the image, the ROI table and **ROI Plots**:
 
-- **On the image:** with **Pixel Select** on (the default tool), click
-  inside an ROI to select it. Where ROIs overlap, the smallest one under
-  the pointer is selected first; click the same place again to step to the
-  next one beneath it. **Shift**-click adds an ROI to the selection, or
-  takes it out. A click outside every ROI keeps the selection, and every
-  click still plots that pixel's spectrum. Hidden ROIs can't be clicked.
+- **On the image:** click inside an ROI to select it, in any view, with no
+  tool on or with **Pixel Select** on. Tools that draw with clicks (**Draw
+  ROI**, **Draw Line**, **Crop**, the **Ratio Explorer**) keep their clicks,
+  so a click with one of them on draws and selects nothing. Where ROIs
+  overlap, the smallest one under the pointer is selected first; click the
+  same place again to step to the next one beneath it. **Shift**-click adds
+  an ROI to the selection, or takes it out. A click outside every ROI keeps
+  the selection. With **Pixel Select** on, every click also plots that
+  pixel's spectrum. Hidden ROIs can't be clicked.
 - **In the table:** click a row; **Shift**-click selects a range and
   ⌘-click (Ctrl+click on Windows and Linux) adds or removes single rows.
+  Click a column's header to sort the table by it, again to reverse the
+  order, and a third time to go back to FID order (the order the ROIs were
+  added in). Numbers sort by value, text alphabetically, ignoring case and
+  reading runs of digits as numbers ("ROI 2" before "ROI 10"), and **Color**
+  by hue. Blank values go last in either order. The sort holds as you add or
+  edit ROIs, and the selection stays on the same ROIs.
 - **In ROI Plots:** click an ROI's mean (or ratio) spectrum to select its
   ROI. Selecting an ROI selects its plotted spectrum, if it has one.
 

@@ -8,8 +8,9 @@ can alter results.
 
 ### Added
 
-- **Click an ROI on the image to select it.** With Pixel Select on, a click
-  inside an ROI selects it in the ROI Manager; where ROIs overlap, clicking
+- **Click an ROI on the image to select it.** With no tool on or with
+  Pixel Select on, a click inside an ROI selects it in the ROI Manager
+  (tools that draw with clicks keep them); where ROIs overlap, clicking
   the same place again steps to the one beneath, and Shift-click adds or
   removes one. The selection is shared with ROI Plots: selecting an ROI
   selects its spectrum, and clicking a spectrum selects its ROI. Every
@@ -25,6 +26,15 @@ can alter results.
 - **Show Selected and Hide Selected** in the ROI Manager; the right-click
   menu shows, hides, deletes or plots every selected row. **Plot Spectrum**
   plots every selected ROI, and the Delete key deletes the selected rows.
+- **Sort the ROI table by any column**: click a header to sort, again to
+  reverse, a third time to go back to FID order. Numbers sort by value and
+  text in natural order ("ROI 2" before "ROI 10"), with blanks last.
+- **Band Math is now under Processing → Image Math**, first, next to Image
+  Arithmetic (it was under Spectral Parameters). It does band ratios and
+  indices on one image, such as `R2300 / R2200` or `(b10 - b4) / (b10 + b4)`;
+  Image Arithmetic's description points to it.
+- **Clear Plot** in every spectral plot's sidebar (under View) takes every
+  curve off the plot; ROI Plots had no way to clear it.
 
 ### Fixed
 

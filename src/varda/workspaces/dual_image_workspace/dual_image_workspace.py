@@ -442,10 +442,13 @@ class DualImageWorkspace(QMainWindow):
         for tm in self._drawingToolManagers:
             tm.sigToolActivated.connect(self._onToolActivated)
 
-        # One ROI selection, highlighted on the views; Zoom to and Pan to
-        # move every view (the images are co-registered); Undo and Redo work
-        # from anywhere in the workspace
+        # One ROI selection: a click on one in any view selects it (Shift
+        # adds or takes it out), whatever tool is on; it is highlighted on
+        # the views; Zoom to and Pan to move every view (the images are
+        # co-registered); Undo and Redo work from anywhere in the workspace
         roiManager = self.roiManagerWidget
+        for viewport in self._allViewports():
+            viewport.sigClicked.connect(roiManager.selectAt)
         roiManager.sigSelectionChanged.connect(self.roiDisplayController.highlightROIs)
         roiManager.sigZoomRequested.connect(self._zoomTo)
         roiManager.sigPanRequested.connect(self._panTo)
@@ -489,8 +492,6 @@ class DualImageWorkspace(QMainWindow):
             tool.sigPixelSelected.connect(
                 functools.partial(self._onPixelSelected, tool.viewport.imageEntity)
             )
-            # a click on an ROI selects it (Shift adds or takes it out)
-            tool.sigClicked.connect(self.roiManagerWidget.selectAt)
             # The window around the pixel is the active plot's
             tool.setWindowProvider(
                 lambda: self.pixelSpectraDocks.active.pixelConfig.window()

@@ -85,7 +85,7 @@ TOOL_SPECS = (
         "The user can still ask you to build it.",
         _schema(
             feature="The existing feature's name",
-            location="Where it is, e.g. 'Processing → Spectral Parameters → Band Math'",
+            location="Where it is, e.g. 'Processing → Image Math → Band Math'",
             explanation="How it does what the user asked, in plain language",
         ),
     ),

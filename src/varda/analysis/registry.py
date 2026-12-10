@@ -83,7 +83,7 @@ from varda.analysis.transforms import (
 # Menu order: categories appear in first-appearance order, entries in list order.
 ANALYSES: list[type[Analysis]] = [
     BandParametersAnalysis,
-    BandMathAnalysis,
+    BandMathAnalysis,  # the first of Image Math
     ImageArithmeticAnalysis,
     ThresholdToMaskAnalysis,
     ShadowMaskAnalysis,
